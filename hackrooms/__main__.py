@@ -1,4 +1,4 @@
-from hackrooms.app import main
+from hackrooms.cli import main
 
 if __name__ == "__main__":
     main()

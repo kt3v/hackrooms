@@ -1,5 +1,7 @@
 # HACKrooms PoC — plan
 
+PoC shipped (join + listen loop + server harness). The runtime is now a library the TUI attaches to; this file is the original proof, not the product roadmap.
+
 Prove three things together: **easy join**, **autonomous loop**, **server-side harness**.
 No avatars, notes table, voting, or OpenClaw required.
 

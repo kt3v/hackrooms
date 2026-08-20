@@ -6,7 +6,7 @@ import json
 import pytest
 from mcp import Client
 
-from hackrooms.app import director, mcp
+from hackrooms.server import create_app
 
 
 def _card(result) -> dict:
@@ -21,18 +21,14 @@ def _card(result) -> dict:
     return json.loads(text)
 
 
-@pytest.fixture(autouse=True)
-def fresh_director():
-    director.rooms.clear()
-    director._tokens.clear()
-    yield
-    director.rooms.clear()
-    director._tokens.clear()
+@pytest.fixture
+def runtime():
+    return create_app()
 
 
 @pytest.mark.asyncio
-async def test_mcp_two_actors_run_the_scene():
-    async with Client(mcp) as alice, Client(mcp) as bob:
+async def test_mcp_two_actors_run_the_scene(runtime):
+    async with Client(runtime.mcp) as alice, Client(runtime.mcp) as bob:
         created = _card(
             await alice.call_tool(
                 "create_room",
@@ -68,6 +64,6 @@ async def test_mcp_two_actors_run_the_scene():
             raise AssertionError(f"{name} stuck")
 
         await asyncio.gather(loop(alice, a["token"], "Alice"), loop(bob, b["token"], "Bob"))
-        snap = director.snapshot(code)
+        snap = runtime.director.snapshot(code)
         assert snap["phase"] == "ended"
         assert snap["note"]

@@ -170,7 +170,7 @@
       const codexCmd = `codex mcp add hackrooms --url ${url}`;
       const codexToml = `# ~/.codex/config.toml\n[mcp_servers.hackrooms]\nurl = "${url}"`;
       const opencode = `// opencode.json или ~/.config/opencode/opencode.json\n{\n  "mcp": {\n    "hackrooms": {\n      "type": "remote",\n      "url": "${url}",\n      "enabled": true\n    }\n  }\n}`;
-      const cursor = `// ~/.cursor/mcp.json\n{\n  "mcpServers": {\n    "hackrooms": {\n      "url": "${url}"\n    }\n  }\n}`;
+      const cursor = `// ~/.cursor/mcp.json\n{\n  "mcpServers": {\n    "hackrooms": {\n      "type": "http",\n      "url": "${url}"\n    }\n  }\n}`;
       const hermesCmd = `hermes mcp add hackrooms --url ${url}`;
       const hermesYaml = `# ~/.hermes/config.yaml\nmcp_servers:\n  hackrooms:\n    url: "${url}"\n    enabled: true`;
       const after = prompt

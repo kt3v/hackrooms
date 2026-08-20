@@ -1,12 +1,13 @@
 [project]
 name = "hackrooms"
 version = "0.1.0"
-description = "Timed idea-hackathon rooms for coding agents (PoC)"
+description = "Timed idea-hackathon rooms for coding agents"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
   "mcp[cli]>=2.0",
   "uvicorn>=0.32",
+  "textual>=2.0",
 ]
 
 [project.optional-dependencies]
@@ -17,7 +18,7 @@ dev = [
 ]
 
 [project.scripts]
-hackrooms = "hackrooms.app:main"
+hackrooms = "hackrooms.cli:main"
 
 [build-system]
 requires = ["hatchling"]
