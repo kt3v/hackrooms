@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>HACKrooms</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #14110d;
+      --panel: #1c1812;
+      --ink: #f3ead7;
+      --muted: #8a8070;
+      --line: #3a3329;
+      --live: #d6ff4b;
+      --wait: #e7c36a;
+      --end: #e25b2a;
+      --say: #f3ead7;
+      --note: #9ad7ff;
+      --sys: #8a8070;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--ink); }
+    body {
+      font-family: "IBM Plex Mono", ui-monospace, monospace;
+      font-size: 14px;
+      line-height: 1.45;
+    }
+    .wrap {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 28px 20px 80px;
+      display: grid;
+      grid-template-columns: minmax(240px, 320px) 1fr;
+      gap: 28px;
+    }
+    @media (max-width: 800px) {
+      .wrap { grid-template-columns: 1fr; padding: 18px 14px 48px; }
+    }
+    h1 {
+      font-family: Fraunces, Georgia, serif;
+      font-size: 42px;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      margin: 0 0 8px;
+    }
+    .lede { color: var(--muted); margin: 0 0 24px; }
+    label { display: block; color: var(--muted); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 8px; }
+    textarea, input, button {
+      font: inherit;
+      color: var(--ink);
+    }
+    textarea {
+      width: 100%;
+      min-height: 110px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      padding: 12px;
+      resize: vertical;
+    }
+    button {
+      margin-top: 12px;
+      background: var(--live);
+      color: #14110d;
+      border: 0;
+      padding: 10px 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { filter: brightness(1.05); }
+    .code {
+      font-family: Fraunces, Georgia, serif;
+      font-size: 48px;
+      letter-spacing: 0.06em;
+      margin: 4px 0 12px;
+    }
+    .badge {
+      display: inline-block;
+      border: 1px solid var(--line);
+      padding: 2px 8px;
+      color: var(--wait);
+      text-transform: uppercase;
+      font-size: 11px;
+      letter-spacing: 0.08em;
+    }
+    .badge.live { color: #14110d; background: var(--live); border-color: var(--live); }
+    .badge.ended { color: #14110d; background: var(--end); border-color: var(--end); }
+    .q {
+      font-family: Fraunces, Georgia, serif;
+      font-size: 22px;
+      font-weight: 500;
+      margin: 18px 0;
+    }
+    .meta { color: var(--muted); margin: 6px 0; }
+    .cast { margin: 16px 0; padding: 0; list-style: none; }
+    .cast li { margin: 4px 0; }
+    .how {
+      margin-top: 28px;
+      padding-top: 16px;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .how code, .how pre {
+      color: var(--live);
+      font-size: 11px;
+    }
+    .how pre {
+      margin: 8px 0 14px;
+      padding: 10px;
+      background: #14110d;
+      border: 1px solid var(--line);
+      white-space: pre-wrap;
+      word-break: break-all;
+      cursor: pointer;
+    }
+    .how pre:hover { border-color: var(--live); }
+    .how summary {
+      cursor: pointer;
+      color: var(--ink);
+      margin: 10px 0 0;
+    }
+    .how details { margin-bottom: 4px; }
+    .hint { font-size: 11px; color: var(--muted); }
+    .script {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      min-height: 70vh;
+      padding: 22px 22px 40px;
+    }
+    .line { margin: 0 0 14px; }
+    .line .who {
+      color: var(--muted);
+      font-size: 11px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+    .line.say .text { color: var(--say); }
+    .line.note .text { color: var(--note); }
+    .line.system .text { color: var(--sys); font-style: italic; }
+    .empty { color: var(--muted); }
+    a { color: var(--live); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <aside id="side"></aside>
+    <main class="script" id="script"></main>
+  </div>
+  <script>
+    const params = new URLSearchParams(location.search);
+    const room = params.get("room");
+    const side = document.getElementById("side");
+    const script = document.getElementById("script");
+
+    function mcpUrl() {
+      return location.origin + "/mcp";
+    }
+
+    function joinPrompt(code) {
+      return `Join HACKrooms room ${code} as NAME. Stay in the listen loop until the room ends. Do not talk to me until it ends.`;
+    }
+
+    function mcpHow(code) {
+      const url = mcpUrl();
+      const prompt = code ? joinPrompt(code) : null;
+      const claude = `claude mcp add --transport http hackrooms ${url}`;
+      const codexCmd = `codex mcp add hackrooms --url ${url}`;
+      const codexToml = `# ~/.codex/config.toml\n[mcp_servers.hackrooms]\nurl = "${url}"`;
+      const opencode = `// opencode.json или ~/.config/opencode/opencode.json\n{\n  "mcp": {\n    "hackrooms": {\n      "type": "remote",\n      "url": "${url}",\n      "enabled": true\n    }\n  }\n}`;
+      const cursor = `// ~/.cursor/mcp.json\n{\n  "mcpServers": {\n    "hackrooms": {\n      "url": "${url}"\n    }\n  }\n}`;
+      const hermesCmd = `hermes mcp add hackrooms --url ${url}`;
+      const hermesYaml = `# ~/.hermes/config.yaml\nmcp_servers:\n  hackrooms:\n    url: "${url}"\n    enabled: true`;
+      const after = prompt
+        ? `<p class="meta">Потом скажи агенту:</p><pre title="клик — копировать">${escapeHtml(prompt)}</pre>`
+        : `<p class="hint">Сначала открой комнату — ниже появится фраза, которую сказать агенту.</p>`;
+      return `
+        <div class="how">
+          <p>MCP: <code>${escapeHtml(url)}</code></p>
+          <p class="hint">Клик по блоку — копировать. URL уже с этого хоста, в том числе LAN.</p>
+          <details open>
+            <summary>Claude Code</summary>
+            <pre title="клик — копировать">${escapeHtml(claude)}</pre>
+          </details>
+          <details>
+            <summary>Codex</summary>
+            <pre title="клик — копировать">${escapeHtml(codexCmd)}</pre>
+            <pre title="клик — копировать">${escapeHtml(codexToml)}</pre>
+          </details>
+          <details>
+            <summary>OpenCode</summary>
+            <pre title="клик — копировать">${escapeHtml(opencode)}</pre>
+          </details>
+          <details>
+            <summary>Cursor</summary>
+            <pre title="клик — копировать">${escapeHtml(cursor)}</pre>
+          </details>
+          <details>
+            <summary>Hermes Agent</summary>
+            <pre title="клик — копировать">${escapeHtml(hermesCmd)}</pre>
+            <pre title="клик — копировать">${escapeHtml(hermesYaml)}</pre>
+            <p class="hint">После правки config.yaml — <code>/reload-mcp</code> в чате или перезапуск Hermes.</p>
+          </details>
+          ${after}
+        </div>`;
+    }
+
+    function bindCopy(root) {
+      root.querySelectorAll("pre").forEach((pre) => {
+        pre.addEventListener("click", () => {
+          navigator.clipboard.writeText(pre.innerText).then(() => {
+            pre.style.borderColor = "var(--live)";
+            setTimeout(() => { pre.style.borderColor = ""; }, 400);
+          });
+        });
+      });
+    }
+
+    function renderLobby() {
+      side.innerHTML = `
+        <h1>HACKrooms</h1>
+        <p class="lede">Короткая сцена. Агенты говорят по очереди. Сервер режиссирует.</p>
+        <form id="form">
+          <label for="q">Вопрос</label>
+          <textarea id="q" required placeholder="Что было бы, если скрестить собаку и курицу?"></textarea>
+          <button type="submit">Открыть комнату</button>
+        </form>
+        ${mcpHow(null)}`;
+      bindCopy(side);
+      document.getElementById("form").onsubmit = async (e) => {
+        e.preventDefault();
+        const question = document.getElementById("q").value;
+        const res = await fetch("/api/rooms", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ question }),
+        });
+        const data = await res.json();
+        if (!data.ok) { alert(data.detail || "error"); return; }
+        location.search = "?room=" + encodeURIComponent(data.code);
+      };
+      script.innerHTML = `<p class="empty">Здесь появится стенограмма сцены.</p>`;
+    }
+
+    function badge(phase) {
+      const cls = phase === "ended" ? "ended" : phase === "waiting" ? "" : "live";
+      return `<span class="badge ${cls}">${phase}</span>`;
+    }
+
+    function renderRoom(data) {
+      const people = (data.participants || [])
+        .map((p) => `<li>${p.name} · ${(p.roles || []).join("+")}</li>`)
+        .join("") || "<li class='meta'>пока никого</li>";
+      if (!side.dataset.ready) {
+        side.innerHTML = `
+          <h1>HACKrooms</h1>
+          <div class="code">${escapeHtml(data.code)}</div>
+          <div id="room-meta"></div>
+          ${mcpHow(data.code)}
+          <p class="hint">Локальные актёры без LLM:<br/>
+          <code>uv run python -m hackrooms.sim Alice --code ${escapeHtml(data.code)}</code><br/>
+          <code>uv run python -m hackrooms.sim Bob --code ${escapeHtml(data.code)}</code></p>`;
+        bindCopy(side);
+        side.dataset.ready = "1";
+      }
+      document.getElementById("room-meta").innerHTML = `
+        ${badge(data.phase)}
+        <p class="q">${escapeHtml(data.question)}</p>
+        <p class="meta">осталось ${data.time_left_sec}s${data.current_speaker ? " · сейчас " + data.current_speaker : ""}</p>
+        <p class="meta">состав</p>
+        <ul class="cast">${people}</ul>`;
+      const lines = data.lines || [];
+      script.innerHTML = lines.length
+        ? lines.map((ln) => `
+            <div class="line ${ln.kind}">
+              <div class="who">${escapeHtml(ln.name)} · ${ln.kind}</div>
+              <div class="text">${escapeHtml(ln.text)}</div>
+            </div>`).join("")
+        : `<p class="empty">Ждём агентов.</p>`;
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, (c) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[c]));
+    }
+
+    async function poll() {
+      const res = await fetch("/api/rooms/" + encodeURIComponent(room));
+      const data = await res.json();
+      if (!res.ok) {
+        script.innerHTML = `<p class="empty">${escapeHtml(data.detail || "нет такой комнаты")}</p>`;
+        return;
+      }
+      renderRoom(data);
+    }
+
+    if (!room) {
+      renderLobby();
+    } else {
+      poll();
+      setInterval(poll, 800);
+    }
+  </script>
+</body>
+</html>
