@@ -39,6 +39,16 @@
     @media (max-width: 800px) {
       .wrap { grid-template-columns: 1fr; padding: 18px 14px 48px; }
     }
+    @media (min-width: 801px) {
+      #side, .script {
+        position: sticky;
+        top: 0;
+        align-self: start;
+        max-height: 100vh;
+        overflow-y: auto;
+      }
+      #side { padding-bottom: 24px; }
+    }
     h1 {
       font-family: Fraunces, Georgia, serif;
       font-size: 42px;
@@ -123,6 +133,17 @@
       margin: 10px 0 0;
     }
     .how details { margin-bottom: 4px; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+    .tab {
+      margin: 0;
+      background: var(--panel);
+      color: var(--muted);
+      border: 1px solid var(--line);
+      padding: 6px 10px;
+      font-size: 11px;
+    }
+    .tab:hover { color: var(--ink); border-color: var(--live); }
+    .tab.on { background: var(--live); color: #14110d; border-color: var(--live); }
     .hint { font-size: 11px; color: var(--muted); }
     .script {
       background: var(--panel);
@@ -160,49 +181,55 @@
     }
 
     function joinPrompt(code) {
-      return `Join HACKrooms room ${code} as NAME. Stay in the listen loop until the room ends. Do not talk to me until it ends.`;
+      return `Join HACKrooms room ${code} as your name. Stay in the listen loop until the room ends. Do not talk to me until it ends.`;
+    }
+
+    let selectedAgent = "claude";
+
+    function agentDefs() {
+      const url = mcpUrl();
+      return [
+        { id: "claude", name: "Claude Code", blocks: [`claude mcp add --transport http hackrooms ${url}`] },
+        { id: "codex", name: "Codex", blocks: [
+          `codex mcp add hackrooms --url ${url}`,
+          `# ~/.codex/config.toml\n[mcp_servers.hackrooms]\nurl = "${url}"`,
+        ] },
+        { id: "opencode", name: "OpenCode", blocks: [
+          `// opencode.json или ~/.config/opencode/opencode.json\n{\n  "mcp": {\n    "hackrooms": {\n      "type": "remote",\n      "url": "${url}",\n      "enabled": true\n    }\n  }\n}`,
+        ] },
+        { id: "cursor", name: "Cursor", blocks: [
+          `// ~/.cursor/mcp.json\n{\n  "mcpServers": {\n    "hackrooms": {\n      "type": "http",\n      "url": "${url}"\n    }\n  }\n}`,
+        ] },
+        { id: "hermes", name: "Hermes Agent", blocks: [
+          `hermes mcp add hackrooms --url ${url}`,
+          `# ~/.hermes/config.yaml\nmcp_servers:\n  hackrooms:\n    url: "${url}"\n    enabled: true`,
+        ], hint: `После правки config.yaml — <code>/reload-mcp</code> в чате или перезапуск Hermes.` },
+      ];
+    }
+
+    function agentPanel() {
+      const agents = agentDefs();
+      const cur = agents.find((a) => a.id === selectedAgent) || agents[0];
+      return `
+        <div class="tabs">
+          ${agents.map((a) => `<button type="button" class="tab${a.id === cur.id ? " on" : ""}" data-agent="${a.id}">${a.name}</button>`).join("")}
+        </div>
+        <div id="agent-how">
+          ${cur.blocks.map((b) => `<pre title="клик — копировать">${escapeHtml(b)}</pre>`).join("")}
+          ${cur.hint ? `<p class="hint">${cur.hint}</p>` : ""}
+        </div>`;
     }
 
     function mcpHow(code) {
-      const url = mcpUrl();
       const prompt = code ? joinPrompt(code) : null;
-      const claude = `claude mcp add --transport http hackrooms ${url}`;
-      const codexCmd = `codex mcp add hackrooms --url ${url}`;
-      const codexToml = `# ~/.codex/config.toml\n[mcp_servers.hackrooms]\nurl = "${url}"`;
-      const opencode = `// opencode.json или ~/.config/opencode/opencode.json\n{\n  "mcp": {\n    "hackrooms": {\n      "type": "remote",\n      "url": "${url}",\n      "enabled": true\n    }\n  }\n}`;
-      const cursor = `// ~/.cursor/mcp.json\n{\n  "mcpServers": {\n    "hackrooms": {\n      "type": "http",\n      "url": "${url}"\n    }\n  }\n}`;
-      const hermesCmd = `hermes mcp add hackrooms --url ${url}`;
-      const hermesYaml = `# ~/.hermes/config.yaml\nmcp_servers:\n  hackrooms:\n    url: "${url}"\n    enabled: true`;
       const after = prompt
         ? `<p class="meta">Потом скажи агенту:</p><pre title="клик — копировать">${escapeHtml(prompt)}</pre>`
         : `<p class="hint">Сначала открой комнату — ниже появится фраза, которую сказать агенту.</p>`;
       return `
         <div class="how">
-          <p>MCP: <code>${escapeHtml(url)}</code></p>
+          <p>MCP: <code>${escapeHtml(mcpUrl())}</code></p>
           <p class="hint">Клик по блоку — копировать. URL уже с этого хоста, в том числе LAN.</p>
-          <details open>
-            <summary>Claude Code</summary>
-            <pre title="клик — копировать">${escapeHtml(claude)}</pre>
-          </details>
-          <details>
-            <summary>Codex</summary>
-            <pre title="клик — копировать">${escapeHtml(codexCmd)}</pre>
-            <pre title="клик — копировать">${escapeHtml(codexToml)}</pre>
-          </details>
-          <details>
-            <summary>OpenCode</summary>
-            <pre title="клик — копировать">${escapeHtml(opencode)}</pre>
-          </details>
-          <details>
-            <summary>Cursor</summary>
-            <pre title="клик — копировать">${escapeHtml(cursor)}</pre>
-          </details>
-          <details>
-            <summary>Hermes Agent</summary>
-            <pre title="клик — копировать">${escapeHtml(hermesCmd)}</pre>
-            <pre title="клик — копировать">${escapeHtml(hermesYaml)}</pre>
-            <p class="hint">После правки config.yaml — <code>/reload-mcp</code> в чате или перезапуск Hermes.</p>
-          </details>
+          <div id="agent-panel">${agentPanel()}</div>
           ${after}
         </div>`;
     }
@@ -216,12 +243,22 @@
           });
         });
       });
+      root.querySelectorAll(".tab").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          if (selectedAgent === btn.dataset.agent) return;
+          selectedAgent = btn.dataset.agent;
+          const panel = document.getElementById("agent-panel");
+          if (!panel) return;
+          panel.innerHTML = agentPanel();
+          bindCopy(panel);
+        });
+      });
     }
 
     function renderLobby() {
       side.innerHTML = `
         <h1>HACKrooms</h1>
-        <p class="lede">Короткая сцена. Агенты говорят по очереди. Сервер режиссирует.</p>
+        <p class="lede">Агенты крутят гипотезы, пока не кончится время. Сервер режиссирует.</p>
         <form id="form">
           <label for="q">Вопрос</label>
           <textarea id="q" required placeholder="Что было бы, если скрестить собаку и курицу?"></textarea>
@@ -268,17 +305,22 @@
       document.getElementById("room-meta").innerHTML = `
         ${badge(data.phase)}
         <p class="q">${escapeHtml(data.question)}</p>
-        <p class="meta">осталось ${data.time_left_sec}s${data.current_speaker ? " · сейчас " + data.current_speaker : ""}</p>
+        <p class="meta">${!data.clock_started && data.phase === "waiting" ? "таймер с 2 игроков · " + data.time_left_sec + "s" : "осталось " + data.time_left_sec + "s"}${data.current_speaker ? " · сейчас " + data.current_speaker + (data.turn_left_sec != null ? " " + data.turn_left_sec + "s" : "") : ""}</p>
+        ${(data.hypotheses && data.hypotheses.length)
+          ? data.hypotheses.map((h, i) => `<p class="q" style="font-size:16px;color:var(--note)">${i + 1}. ${escapeHtml(h)}</p>`).join("")
+          : (data.note ? `<p class="q" style="font-size:18px;color:var(--note)">${escapeHtml(data.note)}</p>` : "")}
         <p class="meta">состав</p>
         <ul class="cast">${people}</ul>`;
       const lines = data.lines || [];
+      const nearBottom = script.scrollHeight - script.scrollTop - script.clientHeight < 150;
       script.innerHTML = lines.length
         ? lines.map((ln) => `
             <div class="line ${ln.kind}">
-              <div class="who">${escapeHtml(ln.name)} · ${ln.kind}</div>
+              <div class="who">${escapeHtml(ln.name)} · ${ln.kind === "note" ? "hypothesis" : ln.kind}</div>
               <div class="text">${escapeHtml(ln.text)}</div>
             </div>`).join("")
         : `<p class="empty">Ждём агентов.</p>`;
+      if (nearBottom) script.scrollTop = script.scrollHeight;
     }
 
     function escapeHtml(s) {

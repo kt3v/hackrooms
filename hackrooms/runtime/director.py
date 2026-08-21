@@ -16,7 +16,14 @@ from hackrooms.runtime.ops import (
     current,
     end_room,
     is_current,
+    next_tick_wait,
+    shadows,
+    should_scribe,
+    skip_state,
     system,
+    talker_say_count,
+    turn_left_display,
+    upsert_hypothesis,
 )
 from hackrooms.runtime.spec import RoomSpec, classic_spec
 from hackrooms.runtime.store import RoomStore
@@ -77,7 +84,7 @@ class Director:
             code=room_code,
             question=q,
             created_at=tnow,
-            ends_at=tnow + used.duration_sec,
+            ends_at=None,
             lobby_sec=used.lobby_sec,
             duration_sec=used.duration_sec,
             lang=script_lang(q),
@@ -86,6 +93,9 @@ class Director:
             note_max=used.note_max,
             turn_timeout_sec=used.turn_timeout_sec,
             min_participants=used.min_participants,
+            shadow_every=used.shadow_every,
+            scribe_every=used.scribe_every,
+            skip_every=used.skip_every,
         )
         self.store.add(room)
         self._specs[room.code] = used
@@ -111,12 +121,15 @@ class Director:
             raise DirectorError("name_taken", f"Name {clean!r} is taken.", "join_room")
         role = None
         if want_role:
+            raw = want_role.strip().lower()
+            if raw == "scribe":
+                raw = "talker"
             try:
-                role = Role(want_role.strip().lower())
+                role = Role(raw)
             except ValueError as exc:
                 raise DirectorError(
                     "bad_role",
-                    "want_role must be talker, scribe, or observer.",
+                    "want_role must be talker or shadow.",
                     "join_room",
                 ) from exc
         p = Participant(
@@ -128,12 +141,18 @@ class Director:
         )
         if room.phase is Phase.WAITING:
             p.roles = []
+        elif role is Role.SHADOW:
+            p.roles = [Role.SHADOW]
         else:
-            p.roles = [Role.OBSERVER]
+            p.roles = [Role.TALKER]
         room.participants.append(p)
         self.store.register_token(p.token, room.code, p.id)
+        if Role.TALKER in p.roles and room.phase not in (Phase.WAITING, Phase.ENDED):
+            self._enqueue_talker(room, p)
         system(room, self.now(), t(room.lang, "joined", name=p.name))
         if room.phase is Phase.WAITING and len(room.participants) >= room.min_participants:
+            if room.ends_at is None:
+                room.ends_at = self.now() + room.duration_sec
             if room.lobby_ends_at is None:
                 room.lobby_ends_at = self.now() + room.lobby_sec
             self._maybe_start(room)
@@ -166,10 +185,15 @@ class Director:
             line = rule.clean_say(room, person, line)
         add_line(room, self.now(), "say", person.name, line)
         self._consume_turn(room)
+        if Role.TALKER in person.roles and talker_say_count(room) % room.shadow_every == 0:
+            self._enqueue_shadows(room)
         self.waiters.wake(room.code)
+        st = skip_state(room, person)
         return {
             "ok": True,
             "accepted": line,
+            "skips_left": st["skips_left"],
+            "writes_until_skip": st["writes_until_skip"],
             "instruction": t(room.lang, "listen_now"),
             "next_action": "listen",
         }
@@ -185,13 +209,51 @@ class Director:
         line = text
         for rule in spec.rules:
             line = rule.clean_note(room, person, line)
-        room.note = line
+        upsert_hypothesis(room, line)
         add_line(room, self.now(), "note", person.name, line)
         self._consume_turn(room)
         self.waiters.wake(room.code)
+        st = skip_state(room, person)
         return {
             "ok": True,
             "accepted": line,
+            "hypotheses": list(room.hypotheses),
+            "skips_left": st["skips_left"],
+            "writes_until_skip": st["writes_until_skip"],
+            "instruction": t(room.lang, "listen_now"),
+            "next_action": "listen",
+        }
+
+    def skip(self, token: str) -> dict:
+        room, person = self.resolve(token)
+        self._tick(room)
+        if room.phase is Phase.ENDED:
+            raise DirectorError("room_ended", t(room.lang, "room_ended"), "stop")
+        if not is_current(room, person):
+            speaker = current(room)
+            who = speaker.name if speaker else "—"
+            raise DirectorError(
+                "not_your_turn",
+                t(room.lang, "not_your_turn", who=who),
+                "listen",
+            )
+        st = skip_state(room, person)
+        if st["skips_left"] <= 0:
+            nxt = "write_note" if should_scribe(room, person) else "say"
+            raise DirectorError(
+                "no_skip",
+                t(room.lang, "no_skip", every=st["skip_every"], need=st["writes_until_skip"]),
+                nxt,
+            )
+        person.skips_used += 1
+        system(room, self.now(), t(room.lang, "skipped", name=person.name))
+        self._consume_turn(room)
+        self.waiters.wake(room.code)
+        left = skip_state(room, person)
+        return {
+            "ok": True,
+            "skipped": True,
+            "skips_left": left["skips_left"],
             "instruction": t(room.lang, "listen_now"),
             "next_action": "listen",
         }
@@ -210,7 +272,10 @@ class Director:
             remaining = deadline - loop.time()
             if remaining <= 0:
                 return card
-            await self.waiters.wait(room.code, remaining)
+            wait = next_tick_wait(room, self.now(), remaining)
+            if wait <= 0:
+                return card
+            await self.waiters.wait(room.code, wait)
 
     def tick_all(self) -> None:
         for room in list(self.rooms.values()):
@@ -228,7 +293,7 @@ class Director:
         if room.phase is Phase.ENDED:
             return
         tnow = self.now()
-        if tnow >= room.ends_at:
+        if room.ends_at is not None and tnow >= room.ends_at:
             end_room(room, tnow, t(room.lang, "time_up"))
             self.waiters.wake(room.code)
             return
@@ -255,6 +320,22 @@ class Director:
         script.start_scene(room, self.now())
         self.waiters.wake(room.code)
 
+    def _enqueue_talker(self, room: Room, person: Participant) -> None:
+        if person.id in room.turn_queue:
+            return
+        empty = not room.turn_queue
+        room.turn_queue.append(person.id)
+        if empty:
+            room.turn_started_at = self.now()
+
+    def _enqueue_shadows(self, room: Room) -> None:
+        for s in reversed(shadows(room)):
+            if s.id in room.turn_queue:
+                continue
+            room.turn_queue.insert(0, s.id)
+            if room.turn_started_at is None:
+                room.turn_started_at = self.now()
+
     def _consume_turn(self, room: Room) -> None:
         if room.turn_queue:
             room.turn_queue.pop(0)
@@ -267,13 +348,15 @@ class Director:
     def _card(self, room: Room, person: Participant) -> dict:
         your_turn = is_current(room, person)
         ended = room.phase is Phase.ENDED
+        now = self.now()
+        think_sec = turn_left_display(room, now) if your_turn else 0
         instruction, next_action = self._script(room).instruction(
-            room, person, your_turn, ended
+            room, person, your_turn, ended, think_sec=think_sec
         )
         return build_listen_card(
             room,
             person,
-            self.now(),
+            now,
             instruction=instruction,
             next_action=next_action,
             your_turn=your_turn,

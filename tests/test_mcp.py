@@ -42,7 +42,8 @@ async def test_mcp_two_actors_run_the_scene(runtime):
 
         async def loop(client, token: str, name: str) -> None:
             n = 0
-            for _ in range(50):
+            pinned = 0
+            for _ in range(40):
                 card = _card(await client.call_tool("listen", {"token": token, "timeout_ms": 800}))
                 if card.get("ended") or card.get("next_action") == "stop":
                     return
@@ -51,19 +52,27 @@ async def test_mcp_two_actors_run_the_scene(runtime):
                     _card(
                         await client.call_tool(
                             "say",
-                            {"token": token, "text": f"{name}: короткая реплика {n}."},
+                            {"token": token, "text": f"Я думаю, {name}: короткая реплика {n}."},
                         )
                     )
                 elif card.get("next_action") == "write_note":
+                    pinned += 1
                     _card(
                         await client.call_tool(
                             "write_note",
-                            {"token": token, "text": "Итог: роет и несёт яйца."},
+                            {
+                                "token": token,
+                                "text": f"{name} гипотеза {pinned}: роет и несёт яйца.",
+                            },
                         )
                     )
-            raise AssertionError(f"{name} stuck")
+                if n + pinned >= 8:
+                    return
+            raise AssertionError(f"{name} stuck n={n} pinned={pinned}")
 
         await asyncio.gather(loop(alice, a["token"], "Alice"), loop(bob, b["token"], "Bob"))
         snap = runtime.director.snapshot(code)
-        assert snap["phase"] == "ended"
+        assert snap["phase"] != "ended"
         assert snap["note"]
+        assert any(ln["kind"] == "note" for ln in snap["lines"])
+        assert any(ln["kind"] == "say" for ln in snap["lines"])

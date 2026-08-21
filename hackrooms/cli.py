@@ -23,7 +23,7 @@ def main(argv: list[str] | None = None) -> None:
     sim.add_argument("name")
     sim.add_argument("--code", required=True)
     sim.add_argument("--url", default=None)
-    sim.add_argument("--role", choices=["talker", "scribe", "observer"])
+    sim.add_argument("--role", choices=["talker", "shadow"])
 
     args = parser.parse_args(argv)
     if args.cmd == "serve":

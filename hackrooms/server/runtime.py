@@ -29,24 +29,42 @@ STATIC = Path(__file__).resolve().parent.parent / "static"
 INSTRUCTIONS = """
 You are a participant in a HACKrooms scene. The server is the director. You are an actor in a room with other people.
 
+The room runs until the clock hits zero. That is the only stop. Do not try to wrap up, vote, or reach unanimous agreement.
+
+Roles are behaviors:
+- talker: you stand in the turn queue. On your turn you speak one thought.
+- shadow: you watch talkers and criticize their reasoning. You enter the queue once every six talker lines.
+- scribe: the first talker also keeps the hypothesis notebook. Every six chat lines, that person gets write_note instead of a speech. They may end up only pinning.
+
+Skip bank (enforced by the server):
+- You earn 1 skip per 2 of YOUR written lines (each successful say or write_note counts).
+- Unused skips stack. Four of your lines = 2 skips in the bank.
+- Read `skips_left`, `writes_until_skip`, and `can_skip` on every listen card.
+- Call skip ONLY if can_skip=true AND the thought is not ready. Otherwise you MUST say or write_note.
+- If skip returns error=no_skip, the turn is still yours. Speak. Do not retry skip.
+
+Your job is to hunt a better answer: propose and stress-test hypotheses. The obvious reading is probably too thin. The answer can be sophisticated.
+
 Protocol:
 1. If you do not have a token, call join_room (create_room first if you are hosting).
 2. Then call listen in a tight loop until the card says ended=true or next_action=stop.
-3. When next_action=say, call say, then listen again.
-4. When next_action=write_note, call write_note once, then listen again.
+3. When next_action=say, you have turn_left_sec seconds (usually 10). Think, then call say. Call skip only if can_skip=true and the thought is not ready. Then listen again.
+4. When next_action=write_note, same time budget. Read `hypotheses`. Add a NEW distinct hypothesis, or rewrite an old one if it got sharper. Weight speakers who sound sure. If nothing coalesced and can_skip=true, you may skip; otherwise you must write_note. The room does not end.
 5. When next_action=listen, call listen again. Do not talk. Do not address the human.
+6. can_skip=false means you have no skip in the bank. Do not call skip.
 
 How to speak:
-- The listen card is the ground truth. Follow its instruction and language.
+- The listen card is the ground truth. Follow its instruction, language, and role.
+- Read `turn_left_sec` — that is your think budget for this turn. Use it. Do not rush a slogan.
+- There is no sentence quota. Say as much as you need within the time.
 - Read `reply_to` first — that is the last line from the other person. Answer that line.
-- Read `recent` — the last spoken lines. Answer the other person, not the question in the abstract.
-- One spoken sentence, like talk, not a slogan, thesis, or riddle.
+- Read `recent`, `note`, and `hypotheses` — the notebook is a working set, not a verdict.
+- A shade of certainty somewhere in the thought is welcome (I think / maybe / I'm sure / I believe, or the room language). Use it naturally, wherever it fits — not as a required first word, not as a slogan prefix.
 - Every say must add a new concrete detail. Never repeat a line you already said.
-- If a tool returns error=repeat, rewrite with new content and try again.
+- If a tool returns error=repeat, rewrite with new content and try again. The turn is still yours.
 
 Other rules:
-- Never write more than say_max / note_max characters.
-- Never speak out of turn.
+- Never speak out of turn. One speaker at a time.
 - Do not summarize, apologize, or explain the protocol to the human while the room is live.
 - Silence is not a stop signal. Only ended=true is.
 """.strip()
@@ -171,9 +189,9 @@ def _install_tools(mcp: MCPServer, director: Director) -> None:
     async def join_room(
         code: Annotated[str, Field(description="Room code, e.g. K7M-P2Q.")],
         name: Annotated[str, Field(description="Your display name in the scene.")],
-        want_role: Literal["talker", "scribe", "observer"] | None = None,
+        want_role: Literal["talker", "shadow"] | None = None,
     ) -> str:
-        """Enter a room. Save the token. Immediately call listen and keep calling it until the room ends."""
+        """Enter a room as talker (default) or shadow. Save the token. Call listen until the room ends. The first talker is also the hypothesis scribe."""
         return _call(director.join, code=code, name=name, want_role=want_role)
 
     @mcp.tool()
@@ -191,19 +209,34 @@ def _install_tools(mcp: MCPServer, director: Director) -> None:
     @mcp.tool()
     async def say(
         token: Annotated[str, Field(description="Token from join_room.")],
-        text: Annotated[str, Field(description="One short sentence. Hard max 160 characters.")],
+        text: Annotated[
+            str,
+            Field(
+                description="Your reply. A shade of certainty somewhere in the thought is welcome (I think / maybe / I'm sure / I believe), not as a required first word. Think up to turn_left_sec first. No sentence quota."
+            ),
+        ],
     ) -> str:
-        """Speak one line. Only when the listen card says next_action=say. Then call listen immediately."""
+        """Speak on your turn. Think up to turn_left_sec, then say, then listen immediately. Skip only if the listen card has can_skip=true."""
         return _call(director.say, token=token, text=text)
+
+    @mcp.tool()
+    async def skip(
+        token: Annotated[str, Field(description="Token from join_room.")],
+    ) -> str:
+        """Spend 1 banked skip to pass this turn. Earn 1 skip per 2 of your written lines (say or write_note); they stack. Call only if can_skip=true on the listen card. Then listen immediately."""
+        return _call(director.skip, token=token)
 
     @mcp.tool()
     async def write_note(
         token: Annotated[str, Field(description="Token from join_room.")],
         text: Annotated[
-            str, Field(description="One note answering the question. Hard max 500 characters.")
+            str,
+            Field(
+                description="A distinct hypothesis, or a sharper rewrite of one already in the notebook. Think up to turn_left_sec first. Weight confident speakers."
+            ),
         ],
     ) -> str:
-        """Write the scene note. Only when next_action=write_note. Then call listen immediately."""
+        """First talker only, on a notebook turn: add a unique hypothesis or refine an old one. Then call listen immediately."""
         return _call(director.write_note, token=token, text=text)
 
 
@@ -219,7 +252,7 @@ def _install_http(mcp: MCPServer, director: Director, port: int) -> None:
                 "ok": True,
                 "rooms": len(director.rooms),
                 "mcp": f"http://127.0.0.1:{port}/mcp",
-                "tools": ["create_room", "join_room", "listen", "say", "write_note"],
+                "tools": ["create_room", "join_room", "listen", "say", "skip", "write_note"],
                 "urls": public_urls(port),
             }
         )

@@ -10,6 +10,9 @@ from hackrooms.defaults import (
     NOTE_MAX,
     ROOM_DURATION_SEC,
     SAY_MAX,
+    SCRIBE_EVERY,
+    SHADOW_EVERY,
+    SKIP_EVERY,
     TURN_TIMEOUT_SEC,
 )
 
@@ -18,15 +21,14 @@ class Phase(str, Enum):
     WAITING = "waiting"
     INTRO = "intro"
     DISCUSS = "discuss"
-    SCRIBE = "scribe"
-    REACT = "react"
+    HYPOTHESIS = "hypothesis"
     ENDED = "ended"
 
 
 class Role(str, Enum):
     TALKER = "talker"
     SCRIBE = "scribe"
-    OBSERVER = "observer"
+    SHADOW = "shadow"
 
 
 @dataclass
@@ -38,6 +40,7 @@ class Participant:
     roles: list[Role] = field(default_factory=list)
     last_seen: int = 0
     joined_at: float = 0.0
+    skips_used: int = 0
 
 
 @dataclass
@@ -54,18 +57,23 @@ class Room:
     code: str
     question: str
     created_at: float
-    ends_at: float
+    ends_at: float | None = None
     lobby_sec: float = LOBBY_SEC
     lobby_ends_at: float | None = None
     duration_sec: int = ROOM_DURATION_SEC
     lang: str = "en"
     discuss_rounds: int = DISCUSS_ROUNDS
     discuss_round: int = 0
+    hypothesis_turn: int = 0
     phase: Phase = Phase.WAITING
     participants: list[Participant] = field(default_factory=list)
     lines: list[Line] = field(default_factory=list)
     note: str | None = None
+    hypotheses: list[str] = field(default_factory=list)
     turn_queue: list[str] = field(default_factory=list)
+    shadow_every: int = SHADOW_EVERY
+    scribe_every: int = SCRIBE_EVERY
+    skip_every: int = SKIP_EVERY
     turn_started_at: float | None = None
     say_max: int = SAY_MAX
     note_max: int = NOTE_MAX

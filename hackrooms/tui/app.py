@@ -328,12 +328,27 @@ class RoomScreen(Screen):
         meta.append("\n\n")
         meta.append(str(data.get("question") or ""), style="italic")
         meta.append("\n\n")
-        clock = f"{time_left}s left"
+        if phase == "waiting" and not data.get("clock_started"):
+            clock = f"starts at 2 players · {time_left}s"
+        else:
+            clock = f"{time_left}s left"
         if phase == "waiting" and lobby:
             clock += f"  ·  lobby {lobby}s"
         if speaker:
-            clock += f"  ·  {speaker}"
+            turn_left = data.get("turn_left_sec")
+            if turn_left is not None:
+                clock += f"  ·  {speaker} {turn_left}s"
+            else:
+                clock += f"  ·  {speaker}"
         meta.append(clock, style="#8a8070")
+        hyps = data.get("hypotheses") or []
+        if hyps:
+            meta.append("\n\n")
+            for i, h in enumerate(hyps, 1):
+                meta.append(f"{i}. {h}\n", style="#9ad7ff")
+        elif data.get("note"):
+            meta.append("\n\n")
+            meta.append(str(data["note"]), style="#9ad7ff")
         self.query_one("#meta", Static).update(meta)
 
         people = data.get("participants") or []
@@ -343,7 +358,9 @@ class RoomScreen(Screen):
         else:
             for p in people:
                 roles = "+".join(p.get("roles") or [])
-                cast.append(f"{p.get('name')}  {roles}\n")
+                skips = p.get("skips_left")
+                extra = f"  skip {skips}" if skips is not None else ""
+                cast.append(f"{p.get('name')}  {roles}{extra}\n")
         self.query_one("#cast", Static).update(cast)
 
         connect = Text(_mcp_blurb(app.mcp_url, self.code), style="#8a8070")
@@ -362,7 +379,7 @@ class RoomScreen(Screen):
                     script.append(f"{name}  ", style="#8a8070")
                     script.append(text + "\n\n", style="italic #8a8070")
                 elif kind == "note":
-                    script.append(f"{name} · note\n", style="#8a8070")
+                    script.append(f"{name} · hypothesis\n", style="#8a8070")
                     script.append(text + "\n\n", style="#9ad7ff")
                 else:
                     script.append(f"{name} · say\n", style="#8a8070")

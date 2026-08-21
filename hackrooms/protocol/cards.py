@@ -2,7 +2,15 @@ from __future__ import annotations
 
 from hackrooms.defaults import RECENT_N
 from hackrooms.models import Participant, Phase, Room
-from hackrooms.runtime.ops import current, last_other_say, recent_lines
+from hackrooms.runtime.ops import (
+    current,
+    last_other_say,
+    notebook_text,
+    recent_lines,
+    room_left_sec,
+    skip_state,
+    turn_left_display,
+)
 
 
 def listen_ready(card: dict) -> bool:
@@ -32,6 +40,7 @@ def build_listen_card(
     ):
         heard.insert(0, {"kind": "say", **reply_to})
     speaker = current(room)
+    skips = skip_state(room, person)
     return {
         "ok": True,
         "ended": ended,
@@ -48,7 +57,18 @@ def build_listen_card(
         "roles": [r.value for r in person.roles] or ["pending"],
         "current_speaker": speaker.name if speaker else None,
         "note": room.note,
-        "time_left_sec": max(0, int(room.ends_at - now)),
+        "hypotheses": list(room.hypotheses),
+        "notebook": notebook_text(room),
+        "can_skip": bool(your_turn and not ended and skips["skips_left"] > 0),
+        "skips_left": skips["skips_left"],
+        "skips_earned": skips["skips_earned"],
+        "written": skips["written"],
+        "skip_every": skips["skip_every"],
+        "writes_until_skip": skips["writes_until_skip"],
+        "time_left_sec": room_left_sec(room, now),
+        "clock_started": room.ends_at is not None,
+        "turn_left_sec": turn_left_display(room, now) if your_turn else 0,
+        "turn_timeout_sec": room.turn_timeout_sec,
         "say_max": room.say_max,
         "note_max": room.note_max,
     }
@@ -60,18 +80,24 @@ def snapshot(room: Room, now: float) -> dict:
         "code": room.code,
         "question": room.question,
         "phase": room.phase.value,
-        "time_left_sec": max(0, int(room.ends_at - now)),
+        "time_left_sec": room_left_sec(room, now),
+        "clock_started": room.ends_at is not None,
         "lobby_left_sec": (
             max(0, int(room.lobby_ends_at - now))
             if room.phase is Phase.WAITING and room.lobby_ends_at
             else 0
         ),
         "current_speaker": speaker.name if speaker else None,
+        "turn_left_sec": turn_left_display(room, now),
+        "turn_timeout_sec": room.turn_timeout_sec,
         "note": room.note,
+        "hypotheses": list(room.hypotheses),
+        "notebook": notebook_text(room),
         "participants": [
             {
                 "name": p.name,
                 "roles": [r.value for r in p.roles] or ["pending"],
+                **skip_state(room, p),
             }
             for p in room.participants
         ],

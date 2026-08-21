@@ -23,7 +23,7 @@ def mcp_setup(url: str, code: str | None = None) -> str:
             [
                 "",
                 "Then tell the agent:",
-                f"  Join HACKrooms room {code} as NAME.",
+                f"  Join HACKrooms room {code} as your name.",
                 "  Stay in the listen loop until the room ends. Do not talk to me until it ends.",
             ]
         )

@@ -17,5 +17,10 @@ class SceneScript(Protocol):
     def on_queue_empty(self, room: Room, now: float) -> None: ...
 
     def instruction(
-        self, room: Room, person: Participant, your_turn: bool, ended: bool
+        self,
+        room: Room,
+        person: Participant,
+        your_turn: bool,
+        ended: bool,
+        think_sec: int = 0,
     ) -> tuple[str, str]: ...

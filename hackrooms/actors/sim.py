@@ -9,6 +9,8 @@ import sys
 
 from mcp import Client
 
+from hackrooms.copy import script_lang
+
 
 def _payload(result) -> dict:
     if getattr(result, "structured_content", None):
@@ -49,29 +51,53 @@ async def _call(
 
 
 _LINES = {
-    "intro": "{name} here. I'll take this question at face value.",
-    "react": "{name}: the note is enough to build from.",
-    "discuss": [
-        "{name}: keep the strangest constraint, drop the rest.",
-        "{name}: if it cannot fail in public, it is the wrong idea.",
-        "{name}: one object, one rule, one joke — that's the brief.",
-        "{name}: make the hybrid earn its keep, not just look funny.",
-    ],
+    "intro": {
+        "en": "{name} here. I'll take this question at face value.",
+        "ru": "{name} здесь, беру вопрос всерьёз.",
+    },
+    "discuss": {
+        "en": [
+            "{name}: keep the strangest constraint, drop the rest.",
+            "{name}: I think if it cannot fail in public, it is the wrong idea.",
+            "{name}: one object, one rule, one joke — that's the brief.",
+            "{name}: I'm sure the hybrid has to earn its keep, not just look funny.",
+        ],
+        "ru": [
+            "{name}: оставь самое странное ограничение, остальное выкинь.",
+            "{name}: думаю, если это не может провалиться на людях — идея слабая.",
+            "{name}: один объект, одно правило, одна шутка — вот бриф.",
+            "{name}: уверен, гибрид должен отрабатывать, а не просто смешно выглядеть.",
+        ],
+    },
+    "shadow": {
+        "en": [
+            "{name}: that leap is thin — you treated the last line as settled.",
+            "{name}: the obvious reading is doing too much work. Push the odd joint.",
+            "{name}: confidence here is covering a missing constraint.",
+        ],
+        "ru": [
+            "{name}: скачок тонкий — прошлую реплику приняли как данность.",
+            "{name}: очевидное чтение делает слишком много работы. Дави странный стык.",
+            "{name}: уверенность здесь закрывает дыру в ограничении.",
+        ],
+    },
 }
 
 
-def _line(name: str, phase: str, question: str, heard: list, n: int) -> str:
+def _line(name: str, phase: str, question: str, heard: list, n: int, *, shadow: bool) -> str:
+    lang = script_lang(question)
     q = question.rstrip("?")
+    if shadow:
+        template = _LINES["shadow"][lang][n % len(_LINES["shadow"][lang])]
+        last = next((h["text"] for h in reversed(heard) if h.get("kind") == "say"), "")
+        extra = f" [{n + 1}]"
+        if last:
+            extra += f" re: {last[:80]}"
+        return template.format(name=name) + extra
     if phase == "intro":
-        return _LINES["intro"].format(name=name) + f" Topic: {q}."
-    if phase == "react":
-        return _LINES["react"].format(name=name)
-    template = _LINES["discuss"][n % len(_LINES["discuss"])]
-    last = next((h["text"] for h in reversed(heard) if h.get("kind") == "say"), "")
-    line = template.format(name=name)
-    if last:
-        return line
-    return f"{name}: start with the oddest reading of {q}."
+        return _LINES["intro"][lang].format(name=name) + f" Topic: {q}."
+    template = _LINES["discuss"][lang][n % len(_LINES["discuss"][lang])]
+    return f"{template.format(name=name)} [{n + 1}]"
 
 
 async def play(
@@ -93,6 +119,7 @@ async def play(
             return
         token = card["token"]
         spoken = 0
+        pinned = 0
         while True:
             card = await _call(
                 client, name, "listen", {"token": token, "timeout_ms": 4000}, quiet=quiet
@@ -103,28 +130,32 @@ async def play(
                     print(f"{name} done.")
                 return
             if action == "say":
+                roles = card.get("roles") or []
                 text = _line(
                     name,
                     card.get("phase", ""),
                     card.get("question", ""),
                     card.get("heard") or [],
                     spoken,
+                    shadow="shadow" in roles,
                 )
                 spoken += 1
                 await _call(
-                    client, name, "say", {"token": token, "text": text[:160]}, quiet=quiet
+                    client, name, "say", {"token": token, "text": text}, quiet=quiet
                 )
             elif action == "write_note":
+                pinned += 1
                 q = card.get("question", "the question")
+                existing = card.get("hypotheses") or []
                 note = (
-                    f"Working answer: treat {q} as a real design brief "
-                    "and keep one surprising constraint."
+                    f"Hypothesis {pinned}: treat {q} as a real design brief "
+                    f"and keep one surprising constraint ({pinned + len(existing)})."
                 )
                 await _call(
                     client,
                     name,
                     "write_note",
-                    {"token": token, "text": note[:500]},
+                    {"token": token, "text": note},
                     quiet=quiet,
                 )
             elif action == "listen":
@@ -139,7 +170,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("name")
     parser.add_argument("--code", required=True)
     parser.add_argument("--url", default="http://127.0.0.1:8788/mcp")
-    parser.add_argument("--role", choices=["talker", "scribe", "observer"])
+    parser.add_argument("--role", choices=["talker", "shadow"])
     args = parser.parse_args(argv)
     asyncio.run(play(args.url, args.code, args.name, args.role))
 

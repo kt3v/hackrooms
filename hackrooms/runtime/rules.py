@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from hackrooms.copy import norm, t
 from hackrooms.errors import DirectorError
-from hackrooms.models import Participant, Phase, Role, Room
-from hackrooms.runtime.ops import current, is_current, own_said
+from hackrooms.models import Participant, Role, Room
+from hackrooms.runtime.ops import current, is_current, own_said, should_scribe
 
 
 class Rule:
@@ -37,24 +37,42 @@ class TurnGate(Rule):
 
 class RoleGate(Rule):
     def gate_say(self, room: Room, person: Participant) -> None:
-        if Role.TALKER not in person.roles or room.phase is Phase.SCRIBE:
+        if should_scribe(room, person):
             raise DirectorError(
                 "wrong_role",
                 t(room.lang, "wrong_role_say"),
-                "listen",
+                "write_note",
             )
+        if Role.TALKER in person.roles or Role.SHADOW in person.roles:
+            return
+        raise DirectorError(
+            "wrong_role",
+            t(room.lang, "wrong_role_say"),
+            "listen",
+        )
 
 
 class ScribeBeat(Rule):
     def gate_note(self, room: Room, person: Participant) -> None:
-        if room.phase is not Phase.SCRIBE or not is_current(room, person):
-            raise DirectorError(
-                "not_scribe_turn",
-                t(room.lang, "not_scribe_turn"),
-                "listen",
-            )
-        if Role.SCRIBE not in person.roles:
-            raise DirectorError("wrong_role", t(room.lang, "wrong_role_scribe"), "listen")
+        if Role.SCRIBE in person.roles and is_current(room, person) and should_scribe(room, person):
+            return
+        raise DirectorError(
+            "not_scribe_turn",
+            t(room.lang, "not_scribe_turn"),
+            "listen",
+        )
+
+
+class HedgeLead(Rule):
+    """Parked. Prefix-enforcing a hedge made talker lines sound canned."""
+
+    def clean_say(self, room: Room, person: Participant, text: str) -> str:
+        return text
+        # if Role.TALKER not in person.roles:
+        #     return text
+        # if starts_with_hedge(text):
+        #     return text
+        # raise DirectorError("need_hedge", t(room.lang, "need_hedge"), "say")
 
 
 class NonEmpty(Rule):
@@ -80,7 +98,8 @@ class NoRepeat(Rule):
         return text
 
     def clean_note(self, room: Room, person: Participant, text: str) -> str:
-        if norm(text) in own_said(room, person):
+        n = norm(text)
+        if any(norm(h) == n for h in room.hypotheses) or (room.note and n == norm(room.note)):
             raise DirectorError("repeat", t(room.lang, "repeat_note"), "write_note")
         return text
 

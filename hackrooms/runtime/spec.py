@@ -10,9 +10,13 @@ from hackrooms.defaults import (
     RECENT_N,
     ROOM_DURATION_SEC,
     SAY_MAX,
+    SCRIBE_EVERY,
+    SHADOW_EVERY,
+    SKIP_EVERY,
     TURN_TIMEOUT_SEC,
 )
 from hackrooms.runtime.rules import (
+    # HedgeLead,
     MaxLength,
     NoRepeat,
     NonEmpty,
@@ -37,6 +41,9 @@ class RoomSpec:
     note_max: int = NOTE_MAX
     turn_timeout_sec: int = TURN_TIMEOUT_SEC
     recent_n: int = RECENT_N
+    shadow_every: int = SHADOW_EVERY
+    scribe_every: int = SCRIBE_EVERY
+    skip_every: int = SKIP_EVERY
 
     def without(self, *rule_types: type[Rule]) -> RoomSpec:
         keep = tuple(r for r in self.rules if not isinstance(r, rule_types))
@@ -54,6 +61,7 @@ def classic_spec(**overrides: object) -> RoomSpec:
             RoleGate(),
             ScribeBeat(),
             NonEmpty(),
+            # HedgeLead(),  # parked: prefix check made talker lines sound canned
             MaxLength(),
             NoRepeat(),
         ),
