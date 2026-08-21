@@ -112,7 +112,7 @@ def end_room(room: Room, now: float, reason: str) -> None:
     room.phase = Phase.ENDED
     room.turn_queue = []
     room.turn_started_at = None
-    system(room, now, t(room.lang, "ended", reason=reason))
+    system(room, now, t("ended", reason=reason))
 
 
 def notebook_text(room: Room) -> str:
@@ -169,7 +169,6 @@ def skip_hint(room: Room, person: Participant) -> str:
     st = skip_state(room, person)
     key = "skip_have" if st["skips_left"] else "skip_none"
     return t(
-        room.lang,
         key,
         n=st["skips_left"],
         every=st["skip_every"],

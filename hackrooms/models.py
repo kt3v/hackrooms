@@ -61,7 +61,6 @@ class Room:
     lobby_sec: float = LOBBY_SEC
     lobby_ends_at: float | None = None
     duration_sec: int = ROOM_DURATION_SEC
-    lang: str = "en"
     discuss_rounds: int = DISCUSS_ROUNDS
     discuss_round: int = 0
     hypothesis_turn: int = 0

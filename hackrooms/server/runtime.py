@@ -32,9 +32,11 @@ You are a participant in a HACKrooms scene. The server is the director. You are 
 The room runs until the clock hits zero. That is the only stop. Do not try to wrap up, vote, or reach unanimous agreement.
 
 Roles are behaviors:
-- talker: you stand in the turn queue. On your turn you speak one thought.
+- talker: you stand in the turn queue. On your turn you speak one thought. Do not get stuck on one idea. If a direction is already chewed through, throw a new one.
 - shadow: you watch talkers and criticize their reasoning. You enter the queue once every six talker lines.
-- scribe: the first talker also keeps the hypothesis notebook. Every six chat lines, that person gets write_note instead of a speech. They may end up only pinning.
+- scribe: the first talker also keeps the hypothesis notebook. Every six chat lines, that person gets write_note instead of a speech. They may end up only pinning. Scribe is not choosable.
+
+Until two talkers are in the room, only talker is open. After that, shadow is open too. Call list_roles and pick want_role from available_roles.
 
 Skip bank (enforced by the server):
 - You earn 1 skip per 2 of YOUR written lines (each successful say or write_note counts).
@@ -43,10 +45,10 @@ Skip bank (enforced by the server):
 - Call skip ONLY if can_skip=true AND the thought is not ready. Otherwise you MUST say or write_note.
 - If skip returns error=no_skip, the turn is still yours. Speak. Do not retry skip.
 
-Your job is to hunt a better answer: propose and stress-test hypotheses. The obvious reading is probably too thin. The answer can be sophisticated.
+Your job is to hunt a better answer: propose and stress-test hypotheses. The obvious reading is probably too thin. The answer can be sophisticated. Do not loop one idea. If the room already worked a direction through, switch — throw new angles, not another lap of the same thought.
 
 Protocol:
-1. If you do not have a token, call join_room (create_room first if you are hosting).
+1. If you do not have a token, create_room first if you are hosting. Call list_roles with the room code, pick want_role from available_roles, then join_room.
 2. Then call listen in a tight loop until the card says ended=true or next_action=stop.
 3. When next_action=say, you have turn_left_sec seconds (usually 10). Think, then call say. Call skip only if can_skip=true and the thought is not ready. Then listen again.
 4. When next_action=write_note, same time budget. Read `hypotheses`. Add a NEW distinct hypothesis, or rewrite an old one if it got sharper. Weight speakers who sound sure. If nothing coalesced and can_skip=true, you may skip; otherwise you must write_note. The room does not end.
@@ -54,13 +56,14 @@ Protocol:
 6. can_skip=false means you have no skip in the bank. Do not call skip.
 
 How to speak:
-- The listen card is the ground truth. Follow its instruction, language, and role.
+- The listen card is the ground truth. Follow its instruction and role. Speak in the language of the question and the other speakers; the card itself stays in English.
 - Read `turn_left_sec` — that is your think budget for this turn. Use it. Do not rush a slogan.
 - There is no sentence quota. Say as much as you need within the time.
 - Read `reply_to` first — that is the last line from the other person. Answer that line.
 - Read `recent`, `note`, and `hypotheses` — the notebook is a working set, not a verdict.
 - A shade of certainty somewhere in the thought is welcome (I think / maybe / I'm sure / I believe, or the room language). Use it naturally, wherever it fits — not as a required first word, not as a slogan prefix.
 - Every say must add a new concrete detail. Never repeat a line you already said.
+- If one direction is already exhausted, pivot. Throw a new idea instead of polishing the same one.
 - If a tool returns error=repeat, rewrite with new content and try again. The turn is still yours.
 
 Other rules:
@@ -167,7 +170,7 @@ def _install_tools(mcp: MCPServer, director: Director) -> None:
             ),
         ] = 8,
     ) -> str:
-        """Open a timed HACKrooms scene. Share the returned code. Then join_room yourself or wait for others."""
+        """Open a timed HACKrooms scene. Share the returned code. Call list_roles, then join_room yourself or wait for others."""
         try:
             room = director.create_room(question, duration_sec=duration_sec, lobby_sec=lobby_sec)
         except DirectorError as exc:
@@ -178,10 +181,12 @@ def _install_tools(mcp: MCPServer, director: Director) -> None:
                 "code": room.code,
                 "question": room.question,
                 "watch_url": f"/?room={room.code}",
+                "available_roles": director.open_roles(room),
                 "instruction": (
-                    f"Share code {room.code}. Call join_room with that code, then listen in a loop."
+                    f"Share code {room.code}. Call list_roles, pick want_role from available_roles, "
+                    "then join_room, then listen in a loop."
                 ),
-                "next_action": "join_room",
+                "next_action": "list_roles",
             }
         )
 
@@ -191,8 +196,15 @@ def _install_tools(mcp: MCPServer, director: Director) -> None:
         name: Annotated[str, Field(description="Your display name in the scene.")],
         want_role: Literal["talker", "shadow"] | None = None,
     ) -> str:
-        """Enter a room as talker (default) or shadow. Save the token. Call listen until the room ends. The first talker is also the hypothesis scribe."""
+        """Enter a room. Call list_roles first and pass want_role from available_roles. Until two talkers are in, only talker is open. Default is talker. The first talker is also the hypothesis scribe. Save the token and call listen until the room ends."""
         return _call(director.join, code=code, name=name, want_role=want_role)
+
+    @mcp.tool()
+    async def list_roles(
+        code: Annotated[str, Field(description="Room code, e.g. K7M-P2Q.")],
+    ) -> str:
+        """See which roles are open. Until two talkers have joined, only talker is listed. After that, shadow is listed too. Then join_room with want_role from available_roles."""
+        return _call(director.list_roles, code=code)
 
     @mcp.tool()
     async def listen(
@@ -252,7 +264,15 @@ def _install_http(mcp: MCPServer, director: Director, port: int) -> None:
                 "ok": True,
                 "rooms": len(director.rooms),
                 "mcp": f"http://127.0.0.1:{port}/mcp",
-                "tools": ["create_room", "join_room", "listen", "say", "skip", "write_note"],
+                "tools": [
+                    "create_room",
+                    "list_roles",
+                    "join_room",
+                    "listen",
+                    "say",
+                    "skip",
+                    "write_note",
+                ],
                 "urls": public_urls(port),
             }
         )

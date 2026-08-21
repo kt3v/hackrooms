@@ -18,6 +18,12 @@ class ClassicScript:
 
     name = "classic"
 
+    def available_roles(self, room: Room) -> list[str]:
+        talkers_in = sum(1 for p in room.participants if _claimed_role(p) is Role.TALKER)
+        if talkers_in >= 2:
+            return ["talker", "shadow"]
+        return ["talker"]
+
     def freeze_roles(self, room: Room) -> None:
         for p in room.participants:
             if p.want_role is Role.SHADOW:
@@ -49,7 +55,7 @@ class ClassicScript:
             return
         if room.phase is Phase.INTRO:
             room.discuss_round = 1
-            system(room, now, t(room.lang, "discuss"))
+            system(room, now, t("discuss"))
             begin_phase(room, Phase.DISCUSS, [p.id for p in people], now)
             if not room.turn_queue:
                 self.on_queue_empty(room, now)
@@ -64,7 +70,6 @@ class ClassicScript:
         ended: bool,
         think_sec: int = 0,
     ) -> tuple[str, str]:
-        lang = room.lang
         q = room.question
         notes = notebook_text(room)
         think = think_sec
@@ -73,18 +78,17 @@ class ClassicScript:
         who = last.name if last else "—"
         last_text = last.text if last else "—"
         if ended:
-            return t(lang, "ended_stop"), "stop"
+            return t("ended_stop"), "stop"
         if room.phase is Phase.WAITING:
-            return t(lang, "lobby"), "listen"
+            return t("lobby"), "listen"
         if your_turn and should_scribe(room, person):
             return (
-                t(lang, "scribe_turn", think=think, q=q, notes=notes, skip_hint=hint),
+                t("scribe_turn", think=think, q=q, notes=notes, skip_hint=hint),
                 "write_note",
             )
         if your_turn and Role.SHADOW in person.roles:
             return (
                 t(
-                    lang,
                     "shadow_turn",
                     think=think,
                     who=who,
@@ -98,7 +102,6 @@ class ClassicScript:
             if last:
                 return (
                     t(
-                        lang,
                         "intro_turn_reply",
                         think=think,
                         who=who,
@@ -107,12 +110,11 @@ class ClassicScript:
                     ),
                     "say",
                 )
-            return t(lang, "intro_turn", think=think, q=q, skip_hint=hint), "say"
+            return t("intro_turn", think=think, q=q, skip_hint=hint), "say"
         if your_turn:
             if last:
                 return (
                     t(
-                        lang,
                         "discuss_turn",
                         think=think,
                         who=who,
@@ -123,9 +125,15 @@ class ClassicScript:
                     "say",
                 )
             return (
-                t(lang, "discuss_turn_empty", think=think, q=q, notes=notes, skip_hint=hint),
+                t("discuss_turn_empty", think=think, q=q, notes=notes, skip_hint=hint),
                 "say",
             )
         if Role.SHADOW in person.roles:
-            return t(lang, "shadow"), "listen"
-        return t(lang, "wait"), "listen"
+            return t("shadow"), "listen"
+        return t("wait"), "listen"
+
+
+def _claimed_role(person: Participant) -> Role:
+    if Role.SHADOW in person.roles or person.want_role is Role.SHADOW:
+        return Role.SHADOW
+    return Role.TALKER

@@ -30,7 +30,7 @@ class TurnGate(Rule):
         who = speaker.name if speaker else "—"
         raise DirectorError(
             "not_your_turn",
-            t(room.lang, "not_your_turn", who=who),
+            t("not_your_turn", who=who),
             "listen",
         )
 
@@ -40,14 +40,14 @@ class RoleGate(Rule):
         if should_scribe(room, person):
             raise DirectorError(
                 "wrong_role",
-                t(room.lang, "wrong_role_say"),
+                t("wrong_role_say"),
                 "write_note",
             )
         if Role.TALKER in person.roles or Role.SHADOW in person.roles:
             return
         raise DirectorError(
             "wrong_role",
-            t(room.lang, "wrong_role_say"),
+            t("wrong_role_say"),
             "listen",
         )
 
@@ -58,7 +58,7 @@ class ScribeBeat(Rule):
             return
         raise DirectorError(
             "not_scribe_turn",
-            t(room.lang, "not_scribe_turn"),
+            t("not_scribe_turn"),
             "listen",
         )
 
@@ -72,7 +72,7 @@ class HedgeLead(Rule):
         #     return text
         # if starts_with_hedge(text):
         #     return text
-        # raise DirectorError("need_hedge", t(room.lang, "need_hedge"), "say")
+        # raise DirectorError("need_hedge", t("need_hedge"), "say")
 
 
 class NonEmpty(Rule):
@@ -94,20 +94,20 @@ class MaxLength(Rule):
 class NoRepeat(Rule):
     def clean_say(self, room: Room, person: Participant, text: str) -> str:
         if norm(text) in own_said(room, person):
-            raise DirectorError("repeat", t(room.lang, "repeat"), "say")
+            raise DirectorError("repeat", t("repeat"), "say")
         return text
 
     def clean_note(self, room: Room, person: Participant, text: str) -> str:
         n = norm(text)
         if any(norm(h) == n for h in room.hypotheses) or (room.note and n == norm(room.note)):
-            raise DirectorError("repeat", t(room.lang, "repeat_note"), "write_note")
+            raise DirectorError("repeat", t("repeat_note"), "write_note")
         return text
 
 
 def _collapse(room: Room, text: str, action: str) -> str:
     line = " ".join((text or "").split())
     if not line:
-        raise DirectorError("empty", t(room.lang, "empty"), action)
+        raise DirectorError("empty", t("empty"), action)
     return line
 
 
@@ -115,7 +115,7 @@ def _limit(room: Room, text: str, limit: int, action: str) -> str:
     if len(text) > limit:
         raise DirectorError(
             "too_long",
-            t(room.lang, "too_long", n=len(text), limit=limit),
+            t("too_long", n=len(text), limit=limit),
             action,
         )
     return text

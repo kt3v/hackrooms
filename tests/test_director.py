@@ -193,6 +193,32 @@ def test_late_joiner_enters_the_queue():
     d.say(c["token"], line(2, "Кара зашла и говорит."))
 
 
+def test_list_roles_only_talker_until_two_talkers():
+    d = Director()
+    room = d.create_room("гибрид", lobby_sec=0)
+    assert d.list_roles(room.code)["available_roles"] == ["talker"]
+    with pytest.raises(DirectorError) as err:
+        d.join(room.code, "Alice", want_role="shadow")
+    assert err.value.code == "role_closed"
+    assert err.value.extra["available_roles"] == ["talker"]
+    first = d.join(room.code, "Alice")
+    assert first["available_roles"] == ["talker"]
+    assert d.list_roles(room.code)["available_roles"] == ["talker"]
+    d.join(room.code, "Bob")
+    assert d.list_roles(room.code)["available_roles"] == ["talker", "shadow"]
+    third = d.join(room.code, "Cara", want_role="shadow")
+    cara = next(p for p in d.get_room(room.code).participants if p.name == "Cara")
+    assert cara.roles == [Role.SHADOW]
+    assert "shadow" in third["available_roles"]
+
+    lobby = Director()
+    waiting = lobby.create_room("гибрид", lobby_sec=8)
+    lobby.join(waiting.code, "Alice")
+    lobby.join(waiting.code, "Bob")
+    assert lobby.get_room(waiting.code).phase is Phase.WAITING
+    assert lobby.list_roles(waiting.code)["available_roles"] == ["talker", "shadow"]
+
+
 def test_explicit_shadow_waits_for_six_talker_lines():
     d, _, code, ta, tb = two_room()
     d.join(code, "Cara", want_role="shadow")
@@ -295,13 +321,14 @@ def test_scribe_stays_on_notebook_until_they_write():
     d.write_note(ta, "Пока одна гипотеза: нора плюс яйца.")
 
 
-def test_director_follows_question_language():
+def test_prompts_stay_english_for_any_question():
     ru = Director()
     room = ru.create_room("Что в чёрном ящике?", lobby_sec=0)
     ru.join(room.code, "A")
     ru.join(room.code, "B")
     texts = [ln.text for ln in ru.get_room(room.code).lines if ln.kind == "system"]
-    assert any("Сцена начинается" in t for t in texts)
+    assert any("Scene starts" in t for t in texts)
+    assert not any("Сцена начинается" in t for t in texts)
 
     en = Director()
     room = en.create_room("What is in the black box?", lobby_sec=0)
@@ -322,9 +349,9 @@ async def test_listen_card_has_recent_and_talk_instruction():
     assert card["skips_left"] == 0
     assert card["skip_every"] == 2
     assert card["writes_until_skip"] == 1
-    assert "банк skip: 0" in card["instruction"].lower()
+    assert "skip bank: 0" in card["instruction"].lower()
     assert any(r["text"] == line(1, "Боб тоже.") for r in card["recent"])
-    assert "тетрад" in card["instruction"].lower() or "оттенк" in card["instruction"]
+    assert "notebook" in card["instruction"].lower() or "shade of certainty" in card["instruction"].lower()
     assert card["turn_timeout_sec"] == TURN_TIMEOUT_SEC
     assert card["turn_left_sec"] == TURN_TIMEOUT_SEC
     assert str(TURN_TIMEOUT_SEC) in card["instruction"]

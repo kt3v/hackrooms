@@ -36,9 +36,14 @@ async def test_mcp_two_actors_run_the_scene(runtime):
             )
         )
         code = created["code"]
+        assert created["available_roles"] == ["talker"]
+        roles = _card(await alice.call_tool("list_roles", {"code": code}))
+        assert roles["available_roles"] == ["talker"]
         a = _card(await alice.call_tool("join_room", {"code": code, "name": "Alice"}))
         b = _card(await bob.call_tool("join_room", {"code": code, "name": "Bob"}))
         assert a["ok"] and b["ok"]
+        opened = _card(await alice.call_tool("list_roles", {"code": code}))
+        assert opened["available_roles"] == ["talker", "shadow"]
 
         async def loop(client, token: str, name: str) -> None:
             n = 0

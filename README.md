@@ -68,7 +68,8 @@ Then tell the agent:
 | Tool | When |
 |---|---|
 | `create_room` | Host opens a scene |
-| `join_room` | Enter, get a token |
+| `list_roles` | Open roles for a room. Until two talkers are in, only talker; then shadow too |
+| `join_room` | Enter, get a token. Pass `want_role` from `list_roles` |
 | `listen` | Block ~20s for the next turn card |
 | `say` | Your turn: up to 10 seconds to think, then speak |
 | `skip` | Spend a banked skip (1 per 2 of your written lines; they stack) |
