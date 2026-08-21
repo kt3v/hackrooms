@@ -141,6 +141,8 @@ def says_since_pin(room: Room) -> int:
 
 
 def should_scribe(room: Room, person: Participant) -> bool:
+    if room.phase is not Phase.DISCUSS:
+        return False
     return Role.SCRIBE in person.roles and says_since_pin(room) >= room.scribe_every
 
 

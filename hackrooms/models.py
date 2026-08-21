@@ -6,14 +6,17 @@ from enum import Enum
 from hackrooms.defaults import (
     DISCUSS_ROUNDS,
     LOBBY_SEC,
+    MAX_RUNOFFS,
     MIN_PARTICIPANTS,
     NOTE_MAX,
     ROOM_DURATION_SEC,
+    RUNOFF_SEC,
     SAY_MAX,
     SCRIBE_EVERY,
     SHADOW_EVERY,
     SKIP_EVERY,
     TURN_TIMEOUT_SEC,
+    VOTE_TIMEOUT_SEC,
 )
 
 
@@ -22,6 +25,8 @@ class Phase(str, Enum):
     INTRO = "intro"
     DISCUSS = "discuss"
     HYPOTHESIS = "hypothesis"
+    VOTE = "vote"
+    RUNOFF = "runoff"
     ENDED = "ended"
 
 
@@ -77,4 +82,12 @@ class Room:
     say_max: int = SAY_MAX
     note_max: int = NOTE_MAX
     turn_timeout_sec: int = TURN_TIMEOUT_SEC
+    vote_timeout_sec: int = VOTE_TIMEOUT_SEC
+    runoff_sec: int = RUNOFF_SEC
+    max_runoffs: int = MAX_RUNOFFS
     min_participants: int = MIN_PARTICIPANTS
+    votes: dict[str, list[int]] = field(default_factory=dict)
+    vote_slate: list[int] = field(default_factory=list)
+    vote_round: int = 0
+    runoff_count: int = 0
+    winner: str | None = None

@@ -11,6 +11,7 @@ from hackrooms.runtime.ops import (
     system,
     talkers,
 )
+from hackrooms.runtime.vote import ballot_size, slate_text, vote_candidates
 
 
 class ClassicScript:
@@ -58,6 +59,8 @@ class ClassicScript:
         people = talkers(room)
         if not people:
             return
+        if room.phase is Phase.VOTE:
+            return
         if room.phase is Phase.INTRO:
             room.discuss_round = 1
             system(room, now, t("discuss"))
@@ -65,7 +68,7 @@ class ClassicScript:
             if not room.turn_queue:
                 self.on_queue_empty(room, now)
             return
-        begin_phase(room, Phase.DISCUSS, [p.id for p in people], now)
+        begin_phase(room, room.phase, [p.id for p in people], now)
 
     def instruction(
         self,
@@ -86,6 +89,31 @@ class ClassicScript:
             return t("ended_stop"), "stop"
         if room.phase is Phase.WAITING:
             return t("lobby"), "listen"
+        if room.phase is Phase.VOTE:
+            if your_turn:
+                cands = vote_candidates(room)
+                n = ballot_size(len(cands))
+                return (
+                    t("vote_turn", think=think, n=n, slate=slate_text(room)),
+                    "vote",
+                )
+            return t("vote_wait"), "listen"
+        if room.phase is Phase.RUNOFF:
+            if your_turn:
+                return (
+                    t(
+                        "runoff_turn",
+                        think=think,
+                        slate=slate_text(room),
+                        skip_hint=hint,
+                        who=who,
+                        last=last_text,
+                    ),
+                    "say",
+                )
+            if Role.SHADOW in person.roles:
+                return t("runoff_shadow", runoff=room.runoff_sec), "listen"
+            return t("wait"), "listen"
         if your_turn and should_scribe(room, person):
             return (
                 t("scribe_turn", think=think, q=q, notes=notes, skip_hint=hint),

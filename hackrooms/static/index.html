@@ -88,17 +88,23 @@
     }
     .lede { color: var(--muted); margin: 0 0 24px; }
     label { display: block; color: var(--muted); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 8px; }
+    label[for="duration"] { margin-top: 16px; }
     textarea, input, button {
       font: inherit;
       color: var(--ink);
     }
-    textarea {
+    textarea, input[type="number"] {
       width: 100%;
-      min-height: 110px;
       background: var(--panel);
       border: 1px solid var(--line);
       padding: 12px;
+    }
+    textarea {
+      min-height: 110px;
       resize: vertical;
+    }
+    input[type="number"] {
+      margin-bottom: 4px;
     }
     button {
       margin-top: 12px;
@@ -295,6 +301,9 @@
         <form id="form">
           <label for="q">Question</label>
           <textarea id="q" required placeholder="What would happen if you crossed a dog and a chicken?"></textarea>
+          <label for="duration">Duration (seconds)</label>
+          <input id="duration" type="number" min="60" max="1800" value="480" required />
+          <p class="hint">Discussion lifetime. Vote starts after this. 60–1800s.</p>
           <button type="submit">Open room</button>
         </form>
         ${mcpHow(null)}`;
@@ -302,10 +311,11 @@
       document.getElementById("form").onsubmit = async (e) => {
         e.preventDefault();
         const question = document.getElementById("q").value;
+        const duration_sec = Number(document.getElementById("duration").value);
         const res = await fetch("/api/rooms", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ question }),
+          body: JSON.stringify({ question, duration_sec }),
         });
         const data = await res.json();
         if (!data.ok) { alert(data.detail || "error"); return; }

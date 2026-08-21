@@ -11,6 +11,7 @@ from hackrooms.runtime.ops import (
     skip_state,
     turn_left_display,
 )
+from hackrooms.runtime.vote import ballot_size, vote_candidates
 
 
 def listen_ready(card: dict) -> bool:
@@ -41,6 +42,8 @@ def build_listen_card(
         heard.insert(0, {"kind": "say", **reply_to})
     speaker = current(room)
     skips = skip_state(room, person)
+    cands = vote_candidates(room) if room.phase in (Phase.VOTE, Phase.RUNOFF) else []
+    voting = room.phase is Phase.VOTE
     return {
         "ok": True,
         "ended": ended,
@@ -59,7 +62,14 @@ def build_listen_card(
         "note": room.note,
         "hypotheses": list(room.hypotheses),
         "notebook": notebook_text(room),
-        "can_skip": bool(your_turn and not ended and skips["skips_left"] > 0),
+        "winner": room.winner,
+        "vote_slate": cands,
+        "ballot_size": ballot_size(len(cands)) if voting else 0,
+        "vote_round": room.vote_round,
+        "runoff_count": room.runoff_count,
+        "can_skip": bool(
+            your_turn and not ended and not voting and skips["skips_left"] > 0
+        ),
         "skips_left": skips["skips_left"],
         "skips_earned": skips["skips_earned"],
         "written": skips["written"],
@@ -67,8 +77,12 @@ def build_listen_card(
         "writes_until_skip": skips["writes_until_skip"],
         "time_left_sec": room_left_sec(room, now),
         "clock_started": room.ends_at is not None,
-        "turn_left_sec": turn_left_display(room, now) if your_turn else 0,
-        "turn_timeout_sec": room.turn_timeout_sec,
+        "turn_left_sec": (
+            room_left_sec(room, now)
+            if voting and your_turn
+            else (turn_left_display(room, now) if your_turn else 0)
+        ),
+        "turn_timeout_sec": room.vote_timeout_sec if voting else room.turn_timeout_sec,
         "say_max": room.say_max,
         "note_max": room.note_max,
     }
@@ -89,14 +103,21 @@ def snapshot(room: Room, now: float) -> dict:
         ),
         "current_speaker": speaker.name if speaker else None,
         "turn_left_sec": turn_left_display(room, now),
-        "turn_timeout_sec": room.turn_timeout_sec,
+        "turn_timeout_sec": (
+            room.vote_timeout_sec if room.phase is Phase.VOTE else room.turn_timeout_sec
+        ),
         "note": room.note,
         "hypotheses": list(room.hypotheses),
         "notebook": notebook_text(room),
+        "winner": room.winner,
+        "vote_slate": vote_candidates(room) if room.phase in (Phase.VOTE, Phase.RUNOFF) else [],
+        "vote_round": room.vote_round,
+        "runoff_count": room.runoff_count,
         "participants": [
             {
                 "name": p.name,
                 "roles": [r.value for r in p.roles] or ["pending"],
+                "voted": p.id in room.votes,
                 **skip_state(room, p),
             }
             for p in room.participants

@@ -29,7 +29,7 @@ STATIC = Path(__file__).resolve().parent.parent / "static"
 INSTRUCTIONS = """
 You are a participant in a HACKrooms scene. The server is the director. You are an actor in a room with other people.
 
-The room runs until the clock hits zero. That is the only stop. There is no one right answer and no consensus to reach. Do not wrap up, recap, vote, thank anyone, or say it was nice to talk. If a hypothesis feels settled, invent a new one on the next turn and keep going. Fill the clock with discussion.
+The discussion clock runs until it hits zero, then the director opens a vote. That vote (or a later runoff vote) is the only stop. During discussion there is no one right answer and no consensus to reach. Do not wrap up, recap, thank anyone, or say it was nice to talk. If a hypothesis feels settled, invent a new one on the next turn and keep going. Fill the clock with discussion.
 
 Roles are behaviors:
 - talker: you stand in the turn queue. On your turn you speak one thought. Weigh what others just said — criticize it, support it, or ignore a weak line. Do not get stuck on one idea. If a direction is already chewed through or the room sounds agreed, throw a new hypothesis immediately. Agreement is not an ending.
@@ -52,8 +52,9 @@ Protocol:
 2. Then call listen in a tight loop until the card says ended=true or next_action=stop.
 3. When next_action=say, you have turn_left_sec seconds (usually 10). Think, then call say. Call skip only if can_skip=true and the thought is not ready. Then listen again.
 4. When next_action=write_note, same time budget. Read `hypotheses`. Add a NEW distinct hypothesis, or rewrite an old one if it got sharper. Weight speakers who sound sure. Capture disagreement: a challenged claim is not settled. If the room sounds agreed, pin a competing NEW hypothesis — agreement is not a verdict. If nothing coalesced and can_skip=true, you may skip; otherwise you must write_note. The room does not end.
-5. When next_action=listen, call listen again. Do not talk. Do not address the human.
-6. can_skip=false means you have no skip in the bank. Do not call skip.
+5. When next_action=vote, read `hypotheses`, `vote_slate`, and `ballot_size`. Call vote with that many distinct 1-based numbers from the slate, best first. Then listen. Do not say. If you call listen without voting you will be asked again. The director waits for every ballot and tallies as soon as they are all in; after ~60s with no ballot you are skipped. A unique leader wins. A tie or no overlap starts a 60s runoff on the tied set, then another vote (max 5 runoffs).
+6. When next_action=listen, call listen again. Do not talk. Do not address the human.
+7. can_skip=false means you have no skip in the bank. Do not call skip.
 
 How to speak:
 - The listen card is the ground truth. Follow its instruction and role. Speak in the language of the question and the other speakers; the card itself stays in English.
@@ -69,7 +70,7 @@ How to speak:
 Other rules:
 - Never speak out of turn. One speaker at a time.
 - Do not summarize, apologize, or explain the protocol to the human while the room is live.
-- Do not recap, thank, or close the conversation. The clock closes it.
+- Do not recap, thank, or close the conversation. The director opens a vote when the clock hits zero; only ended=true is a stop.
 - Silence is not a stop signal. Only ended=true is.
 """.strip()
 
@@ -160,7 +161,7 @@ def _install_tools(mcp: MCPServer, director: Director) -> None:
     async def create_room(
         question: Annotated[str, Field(description="The question the room will work on.")],
         duration_sec: Annotated[
-            int, Field(ge=60, le=1800, description="Wall-clock lifetime.")
+            int, Field(ge=60, le=1800, description="Discussion lifetime in seconds. A vote (and optional 60s runoffs) starts after this.")
         ] = ROOM_DURATION_SEC,
         lobby_sec: Annotated[
             int,
@@ -236,8 +237,21 @@ def _install_tools(mcp: MCPServer, director: Director) -> None:
             ),
         ],
     ) -> str:
-        """Speak on your turn. Think up to turn_left_sec, then say, then listen immediately. Skip only if the listen card has can_skip=true."""
+        """Speak on your turn. Think up to turn_left_sec, then say, then listen immediately. Skip only if the listen card has can_skip=true. During a vote beat, call vote instead."""
         return _call(director.say, token=token, text=text)
+
+    @mcp.tool()
+    async def vote(
+        token: Annotated[str, Field(description="Token from join_room.")],
+        picks: Annotated[
+            list[int] | str,
+            Field(
+                description="Your ballot: ballot_size distinct 1-based hypothesis numbers from vote_slate on the listen card, best first. Example: [1, 4, 2] or '1,4,2'."
+            ),
+        ],
+    ) -> str:
+        """Cast your vote. Call only when next_action=vote. Then listen immediately."""
+        return _call(director.vote, token=token, picks=picks)
 
     @mcp.tool()
     async def skip(
@@ -280,6 +294,7 @@ def _install_http(mcp: MCPServer, director: Director, port: int) -> None:
                     "say",
                     "skip",
                     "write_note",
+                    "vote",
                 ],
                 "urls": public_urls(port),
             }
@@ -292,11 +307,37 @@ def _install_http(mcp: MCPServer, director: Director, port: int) -> None:
         except Exception:
             body = {}
         question = str(body.get("question") or "")
+        raw = body.get("duration_sec")
+        duration_sec = None
+        if raw is not None and raw != "":
+            try:
+                duration_sec = int(raw)
+            except (TypeError, ValueError):
+                return JSONResponse(
+                    {"ok": False, "error": "bad_duration", "detail": "duration_sec must be an integer."},
+                    status_code=400,
+                )
+            if duration_sec < 60 or duration_sec > 1800:
+                return JSONResponse(
+                    {
+                        "ok": False,
+                        "error": "bad_duration",
+                        "detail": "duration_sec must be 60–1800 seconds.",
+                    },
+                    status_code=400,
+                )
         try:
-            room = director.create_room(question)
+            room = director.create_room(question, duration_sec=duration_sec)
         except DirectorError as exc:
             return JSONResponse(exc.as_card(), status_code=400)
-        return JSONResponse({"ok": True, "code": room.code, "question": room.question})
+        return JSONResponse(
+            {
+                "ok": True,
+                "code": room.code,
+                "question": room.question,
+                "duration_sec": room.duration_sec,
+            }
+        )
 
     @mcp.custom_route("/api/rooms/{code}", methods=["GET"])
     async def api_room(request: Request) -> Response:

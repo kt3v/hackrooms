@@ -5,15 +5,18 @@ from dataclasses import dataclass, replace
 from hackrooms.defaults import (
     DISCUSS_ROUNDS,
     LOBBY_SEC,
+    MAX_RUNOFFS,
     MIN_PARTICIPANTS,
     NOTE_MAX,
     RECENT_N,
     ROOM_DURATION_SEC,
+    RUNOFF_SEC,
     SAY_MAX,
     SCRIBE_EVERY,
     SHADOW_EVERY,
     SKIP_EVERY,
     TURN_TIMEOUT_SEC,
+    VOTE_TIMEOUT_SEC,
 )
 from hackrooms.runtime.rules import (
     # HedgeLead,
@@ -44,6 +47,9 @@ class RoomSpec:
     shadow_every: int = SHADOW_EVERY
     scribe_every: int = SCRIBE_EVERY
     skip_every: int = SKIP_EVERY
+    vote_timeout_sec: int = VOTE_TIMEOUT_SEC
+    runoff_sec: int = RUNOFF_SEC
+    max_runoffs: int = MAX_RUNOFFS
 
     def without(self, *rule_types: type[Rule]) -> RoomSpec:
         keep = tuple(r for r in self.rules if not isinstance(r, rule_types))

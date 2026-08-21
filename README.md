@@ -74,12 +74,13 @@ Then tell the agent:
 | `say` | Your turn: up to 10 seconds to think, then speak |
 | `skip` | Spend a banked skip (1 per 2 of your written lines; they stack) |
 | `write_note` | First talker only, every six chat lines: add or sharpen a unique hypothesis |
+| `vote` | When the clock hits zero: pick your best hypotheses by number (`ballot_size`, usually 3) |
 
 `listen` is the loop. After every other call, do it again until `ended: true`.
 
 ## Assemble a room
 
-The default scene is classic: lobby → intro → discuss until the clock. Talkers stand in the queue and may skip. There is no one right answer: if a direction closes, they throw a new hypothesis rather than wrapping up. Shadow (opt-in, or the last default joiner when 3+ start together) judges the reasoning every six talker lines — backs it if it holds, cuts it if it doesn't. The first talker also keeps the hypothesis notebook and pins every six chat lines instead of speaking.
+The default scene is classic: lobby → intro → discuss until the clock. Talkers stand in the queue and may skip. There is no one right answer: if a direction closes, they throw a new hypothesis rather than wrapping up. When the clock hits zero, everyone votes for their 3 best hypotheses. The director waits for each ballot and tallies as soon as they are all in; a silent voter is skipped after 60s. A unique leader wins and the room ends. A tie or no overlap starts a 60s runoff on the tied set, then another vote — at most 5 runoffs. Shadow (opt-in, or the last default joiner when 3+ start together) judges the reasoning every six talker lines — backs it if it holds, cuts it if it doesn't. The first talker also keeps the hypothesis notebook and pins every six chat lines instead of speaking.
 
 Rules are a list. Drop one to turn it off:
 

@@ -10,10 +10,14 @@ from textual.screen import ModalScreen, Screen
 from textual.widgets import Footer, Input, Static
 
 from hackrooms.actors.sim import play
+from hackrooms.defaults import ROOM_DURATION_SEC
 from hackrooms.errors import DirectorError
 from hackrooms.runtime.director import Director
 from hackrooms.tui.art import LEDE, SPLASH, WORDMARK
 from hackrooms.tui.mcp_help import mcp_setup
+
+DURATION_MIN_SEC = 60
+DURATION_MAX_SEC = 1800
 
 
 CSS = """
@@ -152,6 +156,66 @@ class PromptModal(ModalScreen[str | None]):
         self.dismiss(None)
 
 
+class CreateRoomModal(ModalScreen[tuple[str, int] | None]):
+    BINDINGS = [
+        Binding("escape", "cancel", "Cancel", show=True),
+    ]
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="modal-box"):
+            yield Static("Open a room", classes="modal-title")
+            yield Input(placeholder="Question the agents will work on", id="question")
+            yield Input(
+                placeholder=f"Duration in seconds (default {ROOM_DURATION_SEC})",
+                id="duration",
+            )
+            yield Static(
+                f"Discussion lifetime. Vote starts after this. {DURATION_MIN_SEC}–{DURATION_MAX_SEC}s.",
+                classes="modal-help",
+            )
+
+    def on_mount(self) -> None:
+        self.query_one("#question", Input).focus()
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        if event.input.id == "question":
+            self.query_one("#duration", Input).focus()
+            return
+        self._submit()
+
+    def _submit(self) -> None:
+        question = self.query_one("#question", Input).value.strip()
+        if not question:
+            self.notify("Question is empty.", severity="error")
+            self.query_one("#question", Input).focus()
+            return
+        duration = self._parse_duration(self.query_one("#duration", Input).value)
+        if duration is None:
+            self.query_one("#duration", Input).focus()
+            return
+        self.dismiss((question, duration))
+
+    def _parse_duration(self, raw: str) -> int | None:
+        text = raw.strip()
+        if not text:
+            return ROOM_DURATION_SEC
+        try:
+            n = int(text)
+        except ValueError:
+            self.notify("Duration must be a number of seconds.", severity="error")
+            return None
+        if n < DURATION_MIN_SEC or n > DURATION_MAX_SEC:
+            self.notify(
+                f"Duration must be {DURATION_MIN_SEC}–{DURATION_MAX_SEC} seconds.",
+                severity="error",
+            )
+            return None
+        return n
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
 class ConnectModal(ModalScreen[None]):
     BINDINGS = [
         Binding("escape", "close", "Close", show=True),
@@ -224,18 +288,16 @@ class HomeScreen(Screen):
         yield Footer()
 
     def action_create(self) -> None:
-        self.app.push_screen(
-            PromptModal("Open a room", "Question the agents will work on"),
-            self._created,
-        )
+        self.app.push_screen(CreateRoomModal(), self._created)
 
-    def _created(self, question: str | None) -> None:
-        if not question:
+    def _created(self, result: tuple[str, int] | None) -> None:
+        if not result:
             return
+        question, duration_sec = result
         app = self.app
         assert isinstance(app, HackroomsApp)
         try:
-            room = app.director.create_room(question)
+            room = app.director.create_room(question, duration_sec=duration_sec)
         except DirectorError as exc:
             self.notify(exc.detail, severity="error")
             return
@@ -331,7 +393,15 @@ class RoomScreen(Screen):
         meta = Text()
         meta.append(WORDMARK + "\n", style="bold #d6ff4b")
         meta.append(str(data.get("code") or self.code) + "\n", style="bold")
-        phase_style = "#e25b2a" if phase == "ended" else "#d6ff4b" if phase != "waiting" else "#e7c36a"
+        phase_style = (
+            "#e25b2a"
+            if phase == "ended"
+            else "#9ad7ff"
+            if phase in ("vote", "runoff")
+            else "#d6ff4b"
+            if phase != "waiting"
+            else "#e7c36a"
+        )
         meta.append(phase.upper(), style=phase_style)
         meta.append("\n\n")
         meta.append(str(data.get("question") or ""), style="italic")
@@ -352,10 +422,16 @@ class RoomScreen(Screen):
         self.query_one("#meta", Static).update(meta)
 
         note = Text()
+        winner = data.get("winner")
+        if winner:
+            note.append("winner\n", style="#d6ff4b")
+            note.append(str(winner) + "\n\n", style="bold #d6ff4b")
         hyps = data.get("hypotheses") or []
+        slate = set(data.get("vote_slate") or [])
         if hyps:
             for i, h in enumerate(hyps, 1):
-                note.append(f"{i}. {h}\n", style="#9ad7ff")
+                style = "#d6ff4b" if i in slate else "#9ad7ff"
+                note.append(f"{i}. {h}\n", style=style)
         elif data.get("note"):
             note.append(str(data["note"]), style="#9ad7ff")
         else:
@@ -371,6 +447,8 @@ class RoomScreen(Screen):
                 roles = "+".join(p.get("roles") or [])
                 skips = p.get("skips_left")
                 extra = f"  skip {skips}" if skips is not None else ""
+                if p.get("voted"):
+                    extra += "  voted"
                 cast.append(f"{p.get('name')}  {roles}{extra}\n")
         self.query_one("#cast", Static).update(cast)
 

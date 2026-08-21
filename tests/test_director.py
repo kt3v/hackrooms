@@ -4,6 +4,7 @@ import asyncio
 
 import pytest
 
+from hackrooms.defaults import MAX_RUNOFFS, RUNOFF_SEC, VOTE_TIMEOUT_SEC
 from hackrooms.director import (
     Director,
     DirectorError,
@@ -459,6 +460,190 @@ async def test_waiter_sees_partner_line_on_the_same_card():
     assert card["your_turn"] is True
     assert card["reply_to"]["text"] == line(0, "The secret word is kiwi.")
     assert any("kiwi" in h["text"] for h in card["heard"])
+
+
+def _seed_hyps(d: Director, code: str, texts: list[str]) -> None:
+    room = d.get_room(code)
+    room.hypotheses = list(texts)
+    room.note = texts[-1]
+
+
+def _open_vote(d: Director, clock: FakeClock, code: str, texts: list[str]) -> None:
+    _seed_hyps(d, code, texts)
+    clock.advance(ROOM_DURATION_SEC + 1)
+    d.tick_all()
+
+
+def test_clock_without_hypotheses_still_ends():
+    d, clock, code, _, _ = two_room()
+    clock.advance(ROOM_DURATION_SEC + 1)
+    d.tick_all()
+    assert d.get_room(code).phase is Phase.ENDED
+    assert d.get_room(code).winner is None
+
+
+def test_clock_with_hypotheses_opens_a_vote():
+    d, clock, code, _, _ = two_room()
+    _open_vote(d, clock, code, ["alpha", "beta", "gamma", "delta"])
+    room = d.get_room(code)
+    assert room.phase is Phase.VOTE
+    assert room.vote_round == 1
+    assert room.vote_slate == [1, 2, 3, 4]
+
+
+@pytest.mark.asyncio
+async def test_vote_card_asks_for_three_picks():
+    d, clock, code, ta, _tb = two_room()
+    _open_vote(d, clock, code, ["alpha", "beta", "gamma", "delta"])
+    card = await d.listen(ta, timeout_ms=500)
+    assert card["your_turn"] is True
+    assert card["next_action"] == "vote"
+    assert card["can_skip"] is False
+    assert card["ballot_size"] == 3
+    assert card["vote_slate"] == [1, 2, 3, 4]
+    assert "pick exactly 3" in card["instruction"].lower()
+    assert "have not voted yet" in card["instruction"].lower()
+    assert card["turn_timeout_sec"] == VOTE_TIMEOUT_SEC
+    again = await d.listen(ta, timeout_ms=500)
+    assert again["next_action"] == "vote"
+    assert again["your_turn"] is True
+
+
+def test_shadow_votes_with_the_talkers():
+    d, clock, code, ta, tb = two_room()
+    cara = d.join(code, "Cara", want_role="shadow")
+    _open_vote(d, clock, code, ["alpha", "beta", "gamma", "delta", "epsilon"])
+    d.vote(ta, [1, 2, 3])
+    d.vote(tb, [1, 4, 5])
+    assert d.get_room(code).phase is Phase.VOTE
+    d.vote(cara["token"], [1, 2, 4])
+    room = d.get_room(code)
+    assert room.phase is Phase.ENDED
+    assert room.winner == "alpha"
+
+
+def test_unique_plurality_wins_and_closes_the_room():
+    d, clock, code, ta, tb = two_room()
+    _open_vote(d, clock, code, ["alpha", "beta", "gamma", "delta", "epsilon"])
+    d.vote(ta, [1, 2, 3])
+    d.vote(tb, [1, 4, 5])
+    room = d.get_room(code)
+    assert room.phase is Phase.ENDED
+    assert room.winner == "alpha"
+    texts = [ln.text for ln in room.lines if ln.kind == "system"]
+    assert any("Winner: 1." in t for t in texts)
+
+
+def test_three_hypothesis_slate_picks_two():
+    d, clock, code, ta, tb = two_room()
+    _open_vote(d, clock, code, ["alpha", "beta", "gamma"])
+    d.vote(ta, [1, 2])
+    d.vote(tb, [1, 3])
+    assert d.get_room(code).winner == "alpha"
+
+
+def test_string_ballot_is_accepted():
+    d, clock, code, ta, tb = two_room()
+    _open_vote(d, clock, code, ["alpha", "beta", "gamma", "delta", "epsilon"])
+    d.vote(ta, "1, 2, 3")
+    d.vote(tb, "1,4,5")
+    assert d.get_room(code).winner == "alpha"
+
+
+def test_tie_starts_a_runoff_then_another_vote():
+    d, clock, code, ta, tb = two_room()
+    _open_vote(d, clock, code, ["alpha", "beta", "gamma", "delta"])
+    d.vote(ta, [1, 2, 3])
+    d.vote(tb, [1, 2, 4])
+    room = d.get_room(code)
+    assert room.phase is Phase.RUNOFF
+    assert room.vote_slate == [1, 2]
+    assert room.runoff_count == 1
+    clock.advance(RUNOFF_SEC + 1)
+    d.tick_all()
+    room = d.get_room(code)
+    assert room.phase is Phase.VOTE
+    assert room.vote_round == 2
+    d.vote(ta, [1])
+    d.vote(tb, [1])
+    room = d.get_room(code)
+    assert room.phase is Phase.ENDED
+    assert room.winner == "alpha"
+
+
+def test_five_runoffs_then_deadlock_without_a_winner():
+    d, clock, code, ta, tb = two_room()
+    _open_vote(d, clock, code, ["alpha", "beta"])
+    for n in range(1, MAX_RUNOFFS + 1):
+        assert d.get_room(code).phase is Phase.VOTE
+        d.vote(ta, [1])
+        d.vote(tb, [2])
+        room = d.get_room(code)
+        assert room.phase is Phase.RUNOFF
+        assert room.runoff_count == n
+        clock.advance(RUNOFF_SEC + 1)
+        d.tick_all()
+    assert d.get_room(code).phase is Phase.VOTE
+    d.vote(ta, [1])
+    d.vote(tb, [2])
+    room = d.get_room(code)
+    assert room.phase is Phase.ENDED
+    assert room.winner is None
+    assert room.runoff_count == MAX_RUNOFFS
+    texts = [ln.text for ln in room.lines if ln.kind == "system"]
+    assert any("No unique winner after 5 runoffs" in t for t in texts)
+
+
+def test_vote_rejects_bad_picks_double_vote_and_say():
+    d, clock, code, ta, tb = two_room()
+    _open_vote(d, clock, code, ["alpha", "beta", "gamma", "delta"])
+    with pytest.raises(DirectorError) as bad:
+        d.vote(ta, [1, 1, 2])
+    assert bad.value.code == "vote_bad"
+    with pytest.raises(DirectorError) as missing:
+        d.vote(ta, [1, 2])
+    assert missing.value.code == "vote_bad"
+    with pytest.raises(DirectorError) as off_slate:
+        d.vote(ta, [1, 2, 9])
+    assert off_slate.value.code == "vote_bad"
+    with pytest.raises(DirectorError) as speak:
+        d.say(ta, line(0, "not a vote"))
+    assert speak.value.code == "vote_now"
+    d.vote(ta, [1, 2, 3])
+    with pytest.raises(DirectorError) as twice:
+        d.vote(ta, [1, 2, 4])
+    assert twice.value.code == "vote_dup"
+
+
+def test_vote_timeout_skips_silent_voters_then_tallies():
+    d, clock, code, ta, _tb = two_room()
+    _open_vote(d, clock, code, ["alpha", "beta", "gamma"])
+    d.vote(ta, [1, 2])
+    clock.advance(VOTE_TIMEOUT_SEC + 1)
+    d.tick_all()
+    room = d.get_room(code)
+    assert room.phase is Phase.RUNOFF
+    assert room.vote_slate == [1, 2]
+    texts = [ln.text for ln in room.lines if ln.kind == "system"]
+    assert any("Bob passed (no vote)" in t for t in texts)
+
+
+def test_vote_does_not_wait_out_the_timer_once_everyone_has_voted():
+    d, clock, code, ta, tb = two_room()
+    _open_vote(d, clock, code, ["alpha", "beta", "gamma", "delta", "epsilon"])
+    started = clock()
+    d.vote(ta, [1, 2, 3])
+    d.vote(tb, [1, 4, 5])
+    assert clock() == started
+    assert d.get_room(code).phase is Phase.ENDED
+    assert d.get_room(code).winner == "alpha"
+
+
+def test_vote_before_the_clock_is_rejected():
+    d, _, _, ta, _tb = two_room()
+    with pytest.raises(DirectorError) as err:
+        d.vote(ta, [1, 2, 3])
+    assert err.value.code == "not_vote"
 
 
 @pytest.mark.asyncio

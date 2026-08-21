@@ -139,6 +139,20 @@ async def play(
                     {"token": token, "text": note},
                     quiet=quiet,
                 )
+            elif action == "vote":
+                slate = list(card.get("vote_slate") or [])
+                if not slate:
+                    hyps = card.get("hypotheses") or []
+                    slate = list(range(1, len(hyps) + 1))
+                n = int(card.get("ballot_size") or 0) or min(3, len(slate))
+                picks = slate[:n]
+                await _call(
+                    client,
+                    name,
+                    "vote",
+                    {"token": token, "picks": picks},
+                    quiet=quiet,
+                )
             elif action == "listen":
                 continue
             else:
