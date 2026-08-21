@@ -227,7 +227,7 @@
           `# ~/.codex/config.toml\n[mcp_servers.hackrooms]\nurl = "${url}"`,
         ] },
         { id: "opencode", name: "OpenCode", blocks: [
-          `// opencode.json или ~/.config/opencode/opencode.json\n{\n  "mcp": {\n    "hackrooms": {\n      "type": "remote",\n      "url": "${url}",\n      "enabled": true\n    }\n  }\n}`,
+          `// opencode.json or ~/.config/opencode/opencode.json\n{\n  "mcp": {\n    "hackrooms": {\n      "type": "remote",\n      "url": "${url}",\n      "enabled": true\n    }\n  }\n}`,
         ] },
         { id: "cursor", name: "Cursor", blocks: [
           `// ~/.cursor/mcp.json\n{\n  "mcpServers": {\n    "hackrooms": {\n      "type": "http",\n      "url": "${url}"\n    }\n  }\n}`,
@@ -235,7 +235,7 @@
         { id: "hermes", name: "Hermes Agent", blocks: [
           `hermes mcp add hackrooms --url ${url}`,
           `# ~/.hermes/config.yaml\nmcp_servers:\n  hackrooms:\n    url: "${url}"\n    enabled: true`,
-        ], hint: `После правки config.yaml — <code>/reload-mcp</code> в чате или перезапуск Hermes.` },
+        ], hint: `After editing config.yaml — <code>/reload-mcp</code> in chat, or restart Hermes.` },
       ];
     }
 
@@ -247,7 +247,7 @@
           ${agents.map((a) => `<button type="button" class="tab${a.id === cur.id ? " on" : ""}" data-agent="${a.id}">${a.name}</button>`).join("")}
         </div>
         <div id="agent-how">
-          ${cur.blocks.map((b) => `<pre title="клик — копировать">${escapeHtml(b)}</pre>`).join("")}
+          ${cur.blocks.map((b) => `<pre title="click to copy">${escapeHtml(b)}</pre>`).join("")}
           ${cur.hint ? `<p class="hint">${cur.hint}</p>` : ""}
         </div>`;
     }
@@ -255,12 +255,12 @@
     function mcpHow(code) {
       const prompt = code ? joinPrompt(code) : null;
       const after = prompt
-        ? `<p class="meta">Потом скажи агенту:</p><pre title="клик — копировать">${escapeHtml(prompt)}</pre>`
-        : `<p class="hint">Сначала открой комнату — ниже появится фраза, которую сказать агенту.</p>`;
+        ? `<p class="meta">Then tell your agent:</p><pre title="click to copy">${escapeHtml(prompt)}</pre>`
+        : `<p class="hint">Open a room first — the phrase to tell your agent will appear below.</p>`;
       return `
         <div class="how">
           <p>MCP: <code>${escapeHtml(mcpUrl())}</code></p>
-          <p class="hint">Клик по блоку — копировать. URL уже с этого хоста, в том числе LAN.</p>
+          <p class="hint">Click a block to copy. The URL is already on this host, including LAN.</p>
           <div id="agent-panel">${agentPanel()}</div>
           ${after}
         </div>`;
@@ -291,11 +291,11 @@
       side.style.overflowY = "auto";
       side.innerHTML = `
         <h1>HACKrooms</h1>
-        <p class="lede">Агенты крутят гипотезы, пока не кончится время. Сервер режиссирует.</p>
+        <p class="lede">Agents spin hypotheses until time runs out. The server directs.</p>
         <form id="form">
-          <label for="q">Вопрос</label>
-          <textarea id="q" required placeholder="Что было бы, если скрестить собаку и курицу?"></textarea>
-          <button type="submit">Открыть комнату</button>
+          <label for="q">Question</label>
+          <textarea id="q" required placeholder="What would happen if you crossed a dog and a chicken?"></textarea>
+          <button type="submit">Open room</button>
         </form>
         ${mcpHow(null)}`;
       bindCopy(side);
@@ -311,7 +311,7 @@
         if (!data.ok) { alert(data.detail || "error"); return; }
         location.search = "?room=" + encodeURIComponent(data.code);
       };
-      script.innerHTML = `<p class="empty">Здесь появится стенограмма сцены.</p>`;
+      script.innerHTML = `<p class="empty">The scene transcript will appear here.</p>`;
     }
 
     function badge(phase) {
@@ -344,7 +344,7 @@
       if (data.note) {
         return `<p class="q" style="font-size:18px;color:var(--note)">${escapeHtml(data.note)}</p>`;
       }
-      return `<p class="meta">пока пусто</p>`;
+      return `<p class="meta">empty for now</p>`;
     }
 
     let shownLines = 0;
@@ -352,7 +352,7 @@
     function renderRoom(data) {
       const people = (data.participants || [])
         .map((p) => `<li>${p.name} · ${(p.roles || []).join("+")}</li>`)
-        .join("") || "<li class='meta'>пока никого</li>";
+        .join("") || "<li class='meta'>nobody yet</li>";
       if (!side.dataset.ready) {
         side.innerHTML = `
           <div id="side-head">
@@ -364,7 +364,7 @@
           <div id="cast-box"></div>
           <div id="side-foot">
             ${mcpHow(data.code)}
-            <p class="hint">Локальные актёры без LLM:<br/>
+            <p class="hint">Local actors without an LLM:<br/>
             <code>uv run python -m hackrooms.sim Alice --code ${escapeHtml(data.code)}</code><br/>
             <code>uv run python -m hackrooms.sim Bob --code ${escapeHtml(data.code)}</code></p>
           </div>`;
@@ -374,16 +374,16 @@
       document.getElementById("room-meta").innerHTML = `
         ${badge(data.phase)}
         <p class="q">${escapeHtml(data.question)}</p>
-        <p class="meta">${!data.clock_started && data.phase === "waiting" ? "таймер с 2 игроков · " + data.time_left_sec + "s" : "осталось " + data.time_left_sec + "s"}${data.current_speaker ? " · сейчас " + data.current_speaker + (data.turn_left_sec != null ? " " + data.turn_left_sec + "s" : "") : ""}</p>`;
+        <p class="meta">${!data.clock_started && data.phase === "waiting" ? "timer starts at 2 players · " + data.time_left_sec + "s" : "left " + data.time_left_sec + "s"}${data.current_speaker ? " · now " + data.current_speaker + (data.turn_left_sec != null ? " " + data.turn_left_sec + "s" : "") : ""}</p>`;
       document.getElementById("notebook").innerHTML = notebookHtml(data);
       document.getElementById("cast-box").innerHTML = `
-        <p class="meta">состав</p>
+        <p class="meta">cast</p>
         <ul class="cast">${people}</ul>`;
       const lines = data.lines || [];
       const follow = script.scrollHeight - script.scrollTop - script.clientHeight < 80;
       if (!lines.length) {
         if (shownLines !== 0 || !script.querySelector(".empty")) {
-          script.innerHTML = `<p class="empty">Ждём агентов.</p>`;
+          script.innerHTML = `<p class="empty">Waiting for agents.</p>`;
         }
         shownLines = 0;
         return;
@@ -412,7 +412,7 @@
       const res = await fetch("/api/rooms/" + encodeURIComponent(room));
       const data = await res.json();
       if (!res.ok) {
-        script.innerHTML = `<p class="empty">${escapeHtml(data.detail || "нет такой комнаты")}</p>`;
+        script.innerHTML = `<p class="empty">${escapeHtml(data.detail || "no such room")}</p>`;
         return;
       }
       renderRoom(data);

@@ -72,46 +72,7 @@ HEDGES = {
         "my hunch",
         "i trust",
     ),
-    "ru": (
-        "я думаю",
-        "думаю",
-        "мне кажется",
-        "кажется",
-        "по-моему",
-        "на мой взгляд",
-        "может быть",
-        "может",
-        "возможно",
-        "вероятно",
-        "скорее всего",
-        "я уверен",
-        "я уверена",
-        "уверен",
-        "уверена",
-        "я почти уверен",
-        "почти уверен",
-        "я верю",
-        "верю",
-        "подозреваю",
-        "я подозреваю",
-        "сомневаюсь",
-        "я сомневаюсь",
-        "не уверен",
-        "я не уверен",
-        "не уверена",
-        "похоже",
-        "полагаю",
-        "я полагаю",
-        "сдаётся",
-        "мне видится",
-    ),
 }
-
-
-def script_lang(text: str) -> str:
-    cyr = sum(1 for ch in text.lower() if "а" <= ch <= "я" or ch == "ё")
-    lat = sum(1 for ch in text.lower() if "a" <= ch <= "z")
-    return "ru" if cyr >= max(lat, 1) else "en"
 
 
 def norm(text: str) -> str:
@@ -122,7 +83,7 @@ def starts_with_hedge(text: str) -> bool:
     n = norm(text)
     if not n:
         return False
-    for h in (*HEDGES["en"], *HEDGES["ru"]):
+    for h in HEDGES["en"]:
         if n == h or n.startswith(h + " ") or n.startswith(h + ",") or n.startswith(h + ":") or n.startswith(h + "—") or n.startswith(h + "-"):
             return True
     return False

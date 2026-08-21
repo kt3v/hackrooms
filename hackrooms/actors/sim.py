@@ -9,8 +9,6 @@ import sys
 
 from mcp import Client
 
-from hackrooms.copy import script_lang
-
 
 def _payload(result) -> dict:
     if getattr(result, "structured_content", None):
@@ -51,52 +49,33 @@ async def _call(
 
 
 _LINES = {
-    "intro": {
-        "en": "{name} here. I'll take this question at face value.",
-        "ru": "{name} здесь, беру вопрос всерьёз.",
-    },
-    "discuss": {
-        "en": [
-            "{name}: keep the strangest constraint, drop the rest.",
-            "{name}: I think if it cannot fail in public, it is the wrong idea.",
-            "{name}: one object, one rule, one joke — that's the brief.",
-            "{name}: I'm sure the hybrid has to earn its keep, not just look funny.",
-        ],
-        "ru": [
-            "{name}: оставь самое странное ограничение, остальное выкинь.",
-            "{name}: думаю, если это не может провалиться на людях — идея слабая.",
-            "{name}: один объект, одно правило, одна шутка — вот бриф.",
-            "{name}: уверен, гибрид должен отрабатывать, а не просто смешно выглядеть.",
-        ],
-    },
-    "shadow": {
-        "en": [
-            "{name}: that leap is thin — you treated the last line as settled.",
-            "{name}: the obvious reading is doing too much work. Push the odd joint.",
-            "{name}: confidence here is covering a missing constraint.",
-        ],
-        "ru": [
-            "{name}: скачок тонкий — прошлую реплику приняли как данность.",
-            "{name}: очевидное чтение делает слишком много работы. Дави странный стык.",
-            "{name}: уверенность здесь закрывает дыру в ограничении.",
-        ],
-    },
+    "intro": "{name} here. I'll take this question at face value.",
+    "discuss": [
+        "{name}: keep the strangest constraint, drop the rest.",
+        "{name}: I think if it cannot fail in public, it is the wrong idea.",
+        "{name}: one object, one rule, one joke — that's the brief.",
+        "{name}: I'm sure the hybrid has to earn its keep, not just look funny.",
+    ],
+    "shadow": [
+        "{name}: that leap is thin — you treated the last line as settled.",
+        "{name}: the obvious reading is doing too much work. Push the odd joint.",
+        "{name}: confidence here is covering a missing constraint.",
+    ],
 }
 
 
 def _line(name: str, phase: str, question: str, heard: list, n: int, *, shadow: bool) -> str:
-    lang = script_lang(question)
     q = question.rstrip("?")
     if shadow:
-        template = _LINES["shadow"][lang][n % len(_LINES["shadow"][lang])]
+        template = _LINES["shadow"][n % len(_LINES["shadow"])]
         last = next((h["text"] for h in reversed(heard) if h.get("kind") == "say"), "")
         extra = f" [{n + 1}]"
         if last:
             extra += f" re: {last[:80]}"
         return template.format(name=name) + extra
     if phase == "intro":
-        return _LINES["intro"][lang].format(name=name) + f" Topic: {q}."
-    template = _LINES["discuss"][lang][n % len(_LINES["discuss"][lang])]
+        return _LINES["intro"].format(name=name) + f" Topic: {q}."
+    template = _LINES["discuss"][n % len(_LINES["discuss"])]
     return f"{template.format(name=name)} [{n + 1}]"
 
 

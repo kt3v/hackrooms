@@ -26,7 +26,7 @@ class FakeClock:
         self.t += seconds
 
 
-HEDGES = ("Я думаю", "Может", "Уверен", "Я верю")
+HEDGES = ("I think", "Maybe", "I'm sure", "I believe")
 
 
 def line(i: int, text: str) -> str:
@@ -43,7 +43,7 @@ def test_lan_allowlist_includes_localhost_and_port_wildcard():
 def two_room(clock: FakeClock | None = None) -> tuple[Director, FakeClock, str, str, str]:
     clock = clock or FakeClock()
     d = Director(now=clock)
-    room = d.create_room("Что если скрестить собаку и курицу?", lobby_sec=0)
+    room = d.create_room("What if you crossed a dog and a chicken?", lobby_sec=0)
     a = d.join(room.code, "Alice")
     b = d.join(room.code, "Bob")
     return d, clock, room.code, a["token"], b["token"]
@@ -68,18 +68,18 @@ def test_two_person_roles():
 def test_rejects_out_of_turn_but_allows_a_long_answer():
     d, _, _, ta, tb = two_room()
     with pytest.raises(DirectorError) as not_turn:
-        d.say(tb, line(0, "не моя очередь"))
+        d.say(tb, line(0, "not my turn"))
     assert not_turn.value.code == "not_your_turn"
-    accepted = d.say(ta, line(0, "Алиса на сцене. " + ("Думаю вслух. " * 40)))
+    accepted = d.say(ta, line(0, "Alice takes the stage. " + ("Thinking out loud. " * 40)))
     assert accepted["ok"] is True
-    d.say(tb, line(1, "Боб тоже."))
+    d.say(tb, line(1, "Bob too."))
 
 
 def test_say_does_not_require_a_hedge_prefix():
     d, _, _, ta, tb = two_room()
-    accepted = d.say(ta, "Гибрид роет нору.")
+    accepted = d.say(ta, "The hybrid digs a burrow.")
     assert accepted["ok"] is True
-    d.say(tb, line(1, "Боб тоже."))
+    d.say(tb, line(1, "Bob too."))
 
 
 def test_skip_rejected_until_two_own_lines():
@@ -90,13 +90,13 @@ def test_skip_rejected_until_two_own_lines():
     assert err.value.code == "no_skip"
     assert err.value.next_action == "say"
     assert d.get_room(code).turn_queue[0] == alice.id
-    d.say(ta, line(0, "Алиса на сцене."))
-    d.say(tb, line(1, "Боб тоже."))
+    d.say(ta, line(0, "Alice takes the stage."))
+    d.say(tb, line(1, "Bob too."))
     with pytest.raises(DirectorError) as still:
         d.skip(ta)
     assert still.value.code == "no_skip"
-    d.say(ta, line(2, "вторая реплика Алисы."))
-    d.say(tb, line(3, "вторая реплика Боба."))
+    d.say(ta, line(2, "Alice's second line."))
+    d.say(tb, line(3, "Bob's second line."))
     skipped = d.skip(ta)
     assert skipped["ok"] is True
     assert skipped["skips_left"] == 0
@@ -106,27 +106,27 @@ def test_skip_rejected_until_two_own_lines():
 def test_skips_stack_two_per_four_writes():
     d, _, code, ta, tb = two_room()
     six_talker_lines(d, ta, tb)
-    pinned = d.write_note(ta, "Гибрид роет нору и несёт яйца.")
+    pinned = d.write_note(ta, "The hybrid digs a burrow and lays eggs.")
     assert pinned["skips_left"] == 2
-    d.say(tb, line(2, "Боб продолжает."))
+    d.say(tb, line(2, "Bob continues."))
     first = d.skip(ta)
     assert first["skips_left"] == 1
-    d.say(tb, line(3, "Боб ещё раз."))
+    d.say(tb, line(3, "Bob again."))
     second = d.skip(ta)
     assert second["skips_left"] == 0
-    d.say(tb, line(0, "и ещё Боб."))
+    d.say(tb, line(0, "and Bob again."))
     with pytest.raises(DirectorError) as err:
         d.skip(ta)
     assert err.value.code == "no_skip"
 
 
 def six_talker_lines(d: Director, ta: str, tb: str) -> None:
-    d.say(ta, line(0, "я тут за странный гибрид."))
-    d.say(tb, line(1, "курица должна уметь рыть."))
-    d.say(ta, line(2, "пусть несёт яйца в норе."))
-    d.say(tb, line(3, "и лает, если лиса."))
-    d.say(ta, line(0, "шерсть только на шее."))
-    d.say(tb, line(1, "иначе это уже просто собака."))
+    d.say(ta, line(0, "I'm here for a strange hybrid."))
+    d.say(tb, line(1, "the chicken must be able to dig."))
+    d.say(ta, line(2, "have it lay eggs in the burrow."))
+    d.say(tb, line(3, "and barks if it's a fox."))
+    d.say(ta, line(0, "fur only on the neck."))
+    d.say(tb, line(1, "otherwise it's just a dog."))
 
 
 def test_full_two_person_scene_keeps_going():
@@ -137,22 +137,22 @@ def test_full_two_person_scene_keeps_going():
     assert room.turn_queue[0] == alice.id
     assert room.phase is Phase.DISCUSS
     with pytest.raises(DirectorError) as blocked:
-        d.say(ta, line(2, "нельзя говорить пока пинят гипотезу"))
+        d.say(ta, line(2, "can't speak while pinning a hypothesis"))
     assert blocked.value.code == "wrong_role"
-    d.write_note(ta, "Гибрид роет нору, несёт яйца и лает на лису.")
+    d.write_note(ta, "The hybrid digs a burrow, lays eggs and barks at foxes.")
     room = d.get_room(code)
     assert room.phase is Phase.DISCUSS
     assert room.hypotheses
     assert room.note
-    d.say(tb, line(3, "можно ещё страннее: яйца как мины."))
-    d.say(ta, line(0, "тогда нора — ловушка, не дом."))
+    d.say(tb, line(3, "it can get stranger: eggs as mines."))
+    d.say(ta, line(0, "then the burrow is a trap, not a home."))
     assert d.get_room(code).phase is not Phase.ENDED
 
 
 def test_room_ends_only_on_the_clock():
     d, clock, code, ta, tb = two_room()
-    d.say(ta, line(0, "Алиса на сцене."))
-    d.say(tb, line(1, "Боб тоже."))
+    d.say(ta, line(0, "Alice takes the stage."))
+    d.say(tb, line(1, "Bob too."))
     clock.advance(ROOM_DURATION_SEC + 1)
     d.tick_all()
     assert d.get_room(code).phase is Phase.ENDED
@@ -161,7 +161,7 @@ def test_room_ends_only_on_the_clock():
 def test_room_clock_starts_when_two_join():
     clock = FakeClock()
     d = Director(now=clock)
-    room = d.create_room("гибрид", lobby_sec=0, duration_sec=60)
+    room = d.create_room("hybrid", lobby_sec=0, duration_sec=60)
     assert room.ends_at is None
     d.join(room.code, "Alice")
     clock.advance(120)
@@ -183,7 +183,7 @@ def test_room_clock_starts_when_two_join():
 
 def test_snapshot_lines_include_speaker_roles():
     d, _, code, ta, _tb = two_room()
-    d.say(ta, line(0, "Алиса на сцене."))
+    d.say(ta, line(0, "Alice takes the stage."))
     snap = d.snapshot(code)
     said = next(ln for ln in snap["lines"] if ln["kind"] == "say")
     assert said["name"] == "Alice"
@@ -200,9 +200,9 @@ def test_late_joiner_enters_the_queue():
     cara = next(p for p in room.participants if p.name == "Cara")
     assert cara.roles == [Role.TALKER]
     assert cara.id in room.turn_queue
-    d.say(ta, line(0, "Алиса на сцене."))
-    d.say(tb, line(1, "Боб тоже."))
-    d.say(c["token"], line(2, "Кара зашла и говорит."))
+    d.say(ta, line(0, "Alice takes the stage."))
+    d.say(tb, line(1, "Bob too."))
+    d.say(c["token"], line(2, "Cara joined and speaks."))
 
 
 def test_late_joiner_defaults_to_shadow_once_two_talkers():
@@ -218,7 +218,7 @@ def test_late_joiner_defaults_to_shadow_once_two_talkers():
 
 def test_list_roles_only_talker_until_two_talkers():
     d = Director()
-    room = d.create_room("гибрид", lobby_sec=0)
+    room = d.create_room("hybrid", lobby_sec=0)
     empty = d.list_roles(room.code)
     assert empty["available_roles"] == ["talker"]
     assert empty["preferred_role"] == "talker"
@@ -241,7 +241,7 @@ def test_list_roles_only_talker_until_two_talkers():
     assert "shadow" in third["available_roles"]
 
     lobby = Director()
-    waiting = lobby.create_room("гибрид", lobby_sec=8)
+    waiting = lobby.create_room("hybrid", lobby_sec=8)
     lobby.join(waiting.code, "Alice")
     lobby.join(waiting.code, "Bob")
     assert lobby.get_room(waiting.code).phase is Phase.WAITING
@@ -258,7 +258,7 @@ def test_explicit_shadow_waits_for_six_talker_lines():
     six_talker_lines(d, ta, tb)
     room = d.get_room(code)
     assert room.turn_queue[0] == cara.id
-    d.say(_token_for(d, "Cara"), "скачок тонкий — это ещё не гипотеза.")
+    d.say(_token_for(d, "Cara"), "that leap is thin — not a hypothesis yet.")
     assert d.get_room(code).turn_queue[0] != cara.id
 
 
@@ -273,7 +273,7 @@ def _token_for(d: Director, name: str) -> str:
 def test_three_in_lobby_last_default_is_shadow():
     clock = FakeClock()
     d = Director(now=clock)
-    room = d.create_room("гибрид", lobby_sec=8)
+    room = d.create_room("hybrid", lobby_sec=8)
     d.join(room.code, "Alice")
     d.join(room.code, "Bob")
     d.join(room.code, "Cara")
@@ -290,33 +290,33 @@ def test_three_in_lobby_last_default_is_shadow():
 
 def test_rejects_repeat_say_and_same_pin():
     d, _, code, ta, tb = two_room()
-    d.say(ta, line(0, "Алиса на сцене."))
-    d.say(tb, line(1, "Боб тоже."))
+    d.say(ta, line(0, "Alice takes the stage."))
+    d.say(tb, line(1, "Bob too."))
     with pytest.raises(DirectorError) as err:
-        d.say(ta, line(0, "Алиса на сцене."))
+        d.say(ta, line(0, "Alice takes the stage."))
     assert err.value.code == "repeat"
-    d.say(ta, line(2, "пусть гибрид роет нору."))
-    d.say(tb, line(3, "и несёт яйца."))
-    d.say(ta, line(0, "шерсть только на шее."))
-    d.say(tb, line(1, "иначе это собака."))
-    d.write_note(ta, "Шерсть только на шее.")
-    assert d.get_room(code).note == "Шерсть только на шее."
-    assert d.get_room(code).hypotheses == ["Шерсть только на шее."]
-    d.say(tb, line(2, "пусть яйца будут минами."))
-    d.say(ta, line(3, "и нора — ловушка."))
-    d.say(tb, line(0, "лиса тогда сама виновата."))
-    d.say(ta, line(1, "это уже не питомец."))
-    d.say(tb, line(2, "лучше ловушка, чем питомец."))
-    d.say(ta, line(3, "тогда это оружие, не животное."))
-    d.say(tb, line(0, "и не компаньон."))
+    d.say(ta, line(2, "have the hybrid dig a burrow."))
+    d.say(tb, line(3, "and lays eggs."))
+    d.say(ta, line(0, "fur only on the neck."))
+    d.say(tb, line(1, "otherwise it's a dog."))
+    d.write_note(ta, "Fur only on the neck.")
+    assert d.get_room(code).note == "Fur only on the neck."
+    assert d.get_room(code).hypotheses == ["Fur only on the neck."]
+    d.say(tb, line(2, "make the eggs mines."))
+    d.say(ta, line(3, "and the burrow is a trap."))
+    d.say(tb, line(0, "the fox has itself to blame then."))
+    d.say(ta, line(1, "that's no pet anymore."))
+    d.say(tb, line(2, "better a trap than a pet."))
+    d.say(ta, line(3, "then it's a weapon, not an animal."))
+    d.say(tb, line(0, "and not a companion."))
     with pytest.raises(DirectorError) as note_err:
-        d.write_note(tb, "Нора-ловушка, яйца-мины — так острее.")
+        d.write_note(tb, "Trap-burrow, mine-eggs — that's sharper.")
     assert note_err.value.code == "not_scribe_turn"
     with pytest.raises(DirectorError) as same:
-        d.write_note(ta, "Шерсть только на шее.")
+        d.write_note(ta, "Fur only on the neck.")
     assert same.value.code == "repeat"
-    d.write_note(ta, "Нора-ловушка, яйца-мины — так острее.")
-    assert d.get_room(code).note == "Нора-ловушка, яйца-мины — так острее."
+    d.write_note(ta, "Trap-burrow, mine-eggs — that's sharper.")
+    assert d.get_room(code).note == "Trap-burrow, mine-eggs — that's sharper."
     assert len(d.get_room(code).hypotheses) == 2
     assert d.get_room(code).phase is Phase.DISCUSS
 
@@ -324,40 +324,39 @@ def test_rejects_repeat_say_and_same_pin():
 def test_scribe_refines_a_close_hypothesis():
     d, _, code, ta, tb = two_room()
     six_talker_lines(d, ta, tb)
-    d.write_note(ta, "Гибрид роет нору и несёт яйца.")
-    d.say(tb, line(2, "добавь лай на лису."))
-    d.say(ta, line(3, "лай как сигнализация норы."))
-    d.say(tb, line(0, "яйца как мины у входа."))
-    d.say(ta, line(1, "тогда это ловушка."))
-    d.say(tb, line(2, "не домашний питомец."))
-    d.say(ta, line(3, "оружие с перьями."))
-    d.say(tb, line(0, "и шерсть только на шее."))
-    d.write_note(ta, "Гибрид роет нору, несёт яйца и лает на лису.")
+    d.write_note(ta, "The hybrid digs a burrow and lays eggs.")
+    d.say(tb, line(2, "add a bark at the fox."))
+    d.say(ta, line(3, "barking as the burrow's alarm."))
+    d.say(tb, line(0, "eggs as mines at the entrance."))
+    d.say(ta, line(1, "then it's a trap."))
+    d.say(tb, line(2, "not a house pet."))
+    d.say(ta, line(3, "a weapon with feathers."))
+    d.say(tb, line(0, "and fur only on the neck."))
+    d.write_note(ta, "The hybrid digs a burrow, lays eggs and barks at foxes.")
     hyps = d.get_room(code).hypotheses
     assert len(hyps) == 1
-    assert "лает" in hyps[0]
+    assert "barks" in hyps[0]
 
 
 def test_scribe_stays_on_notebook_until_they_write():
     d, _, code, ta, tb = two_room()
     six_talker_lines(d, ta, tb)
     d.skip(ta)
-    d.say(tb, line(2, "пока Алиса думает над тетрадью."))
+    d.say(tb, line(2, "while Alice thinks over the notebook."))
     alice, _ = _alice_bob(d, code)
     assert d.get_room(code).turn_queue[0] == alice.id
     with pytest.raises(DirectorError):
-        d.say(ta, line(3, "всё ещё нельзя говорить"))
-    d.write_note(ta, "Пока одна гипотеза: нора плюс яйца.")
+        d.say(ta, line(3, "still can't speak"))
+    d.write_note(ta, "One hypothesis so far: burrow plus eggs.")
 
 
 def test_prompts_stay_english_for_any_question():
-    ru = Director()
-    room = ru.create_room("Что в чёрном ящике?", lobby_sec=0)
-    ru.join(room.code, "A")
-    ru.join(room.code, "B")
-    texts = [ln.text for ln in ru.get_room(room.code).lines if ln.kind == "system"]
+    non_en = Director()
+    room = non_en.create_room("¿Qué hay en la caja negra?", lobby_sec=0)
+    non_en.join(room.code, "A")
+    non_en.join(room.code, "B")
+    texts = [ln.text for ln in non_en.get_room(room.code).lines if ln.kind == "system"]
     assert any("Scene starts" in t for t in texts)
-    assert not any("Сцена начинается" in t for t in texts)
 
     en = Director()
     room = en.create_room("What is in the black box?", lobby_sec=0)
@@ -370,8 +369,8 @@ def test_prompts_stay_english_for_any_question():
 @pytest.mark.asyncio
 async def test_listen_card_has_recent_and_talk_instruction():
     d, _, _, ta, tb = two_room()
-    d.say(ta, line(0, "Алиса на сцене."))
-    d.say(tb, line(1, "Боб тоже."))
+    d.say(ta, line(0, "Alice takes the stage."))
+    d.say(tb, line(1, "Bob too."))
     card = await d.listen(ta, timeout_ms=500)
     assert card["your_turn"] is True
     assert card["can_skip"] is False
@@ -379,7 +378,7 @@ async def test_listen_card_has_recent_and_talk_instruction():
     assert card["skip_every"] == 2
     assert card["writes_until_skip"] == 1
     assert "skip bank: 0" in card["instruction"].lower()
-    assert any(r["text"] == line(1, "Боб тоже.") for r in card["recent"])
+    assert any(r["text"] == line(1, "Bob too.") for r in card["recent"])
     assert "notebook" in card["instruction"].lower() or "shade of certainty" in card["instruction"].lower()
     assert card["turn_timeout_sec"] == TURN_TIMEOUT_SEC
     assert card["turn_left_sec"] == TURN_TIMEOUT_SEC
@@ -413,12 +412,12 @@ async def test_turn_card_keeps_partner_line_after_idle_listen():
     idle = await d.listen(tb, timeout_ms=500)
     assert idle["your_turn"] is False
     seen = bob.last_seen
-    d.say(ta, line(0, "Секретное слово банан."))
+    d.say(ta, line(0, "The secret word is banana."))
     card = await d.listen(tb, timeout_ms=500)
     assert card["your_turn"] is True
-    assert card["reply_to"]["text"] == line(0, "Секретное слово банан.")
-    assert any("банан" in h["text"] for h in card["heard"])
-    assert "банан" in card["instruction"]
+    assert card["reply_to"]["text"] == line(0, "The secret word is banana.")
+    assert any("banana" in h["text"] for h in card["heard"])
+    assert "banana" in card["instruction"]
     assert bob.last_seen >= seen
 
 
@@ -427,11 +426,11 @@ async def test_waiter_sees_partner_line_on_the_same_card():
     d, _, _, ta, tb = two_room()
     task = asyncio.create_task(d.listen(tb, timeout_ms=3000))
     await asyncio.sleep(0.05)
-    d.say(ta, line(0, "Секретное слово киви."))
+    d.say(ta, line(0, "The secret word is kiwi."))
     card = await asyncio.wait_for(task, timeout=2)
     assert card["your_turn"] is True
-    assert card["reply_to"]["text"] == line(0, "Секретное слово киви.")
-    assert any("киви" in h["text"] for h in card["heard"])
+    assert card["reply_to"]["text"] == line(0, "The secret word is kiwi.")
+    assert any("kiwi" in h["text"] for h in card["heard"])
 
 
 @pytest.mark.asyncio
@@ -446,7 +445,7 @@ async def test_listen_returns_turn_immediately_and_wakes_peer():
 
     task = asyncio.create_task(bob_waits())
     await asyncio.sleep(0.05)
-    d.say(ta, line(0, "Алиса начинает."))
+    d.say(ta, line(0, "Alice starts."))
     card_b = await asyncio.wait_for(task, timeout=2)
     assert card_b["your_turn"] is True
     assert any(h["name"] == "Alice" for h in card_b["heard"])

@@ -32,7 +32,7 @@ async def test_mcp_two_actors_run_the_scene(runtime):
         created = _card(
             await alice.call_tool(
                 "create_room",
-                {"question": "собака + курица?", "duration_sec": 180, "lobby_sec": 0},
+                {"question": "dog + chicken?", "duration_sec": 180, "lobby_sec": 0},
             )
         )
         code = created["code"]
@@ -59,7 +59,7 @@ async def test_mcp_two_actors_run_the_scene(runtime):
                     _card(
                         await client.call_tool(
                             "say",
-                            {"token": token, "text": f"Я думаю, {name}: короткая реплика {n}."},
+                            {"token": token, "text": f"I think {name}: short line {n}."},
                         )
                     )
                 elif card.get("next_action") == "write_note":
@@ -69,7 +69,7 @@ async def test_mcp_two_actors_run_the_scene(runtime):
                             "write_note",
                             {
                                 "token": token,
-                                "text": f"{name} гипотеза {pinned}: роет и несёт яйца.",
+                                "text": f"{name} hypothesis {pinned}: digs and lays eggs.",
                             },
                         )
                     )

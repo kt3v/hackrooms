@@ -176,7 +176,7 @@ def skip_hint(room: Room, person: Participant) -> str:
     )
 
 
-_WORD = re.compile(r"[a-zа-яё0-9]+", re.IGNORECASE)
+_WORD = re.compile(r"[a-z0-9]+", re.IGNORECASE)
 
 
 def _tokens(text: str) -> set[str]:
