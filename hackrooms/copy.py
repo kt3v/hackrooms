@@ -11,7 +11,7 @@ COPY = {
     "passed": "{name} passed (turn timed out).",
     "skipped": "{name} skipped (thought not ready).",
     "join_next": "Call listen next. Keep calling listen until ended=true. Do not write to the human.",
-    "list_roles": "Open roles: {roles}. Pick want_role from this list, then join_room. Until two talkers are in, only talker is open.",
+    "list_roles": "Open roles: {roles}. Preferred: {preferred}. Pick want_role from this list, then join_room. Until two talkers are in, only talker is open — join as talker. Once two talkers are already in, prefer every other open role (shadow) over becoming another talker. Pass preferred_role unless you have a reason not to.",
     "role_closed": "{role} is not open. Open roles: {roles}. Call list_roles, then join_room with a role from that list.",
     "bad_role": "want_role must be talker or shadow.",
     "listen_now": "Call listen immediately.",

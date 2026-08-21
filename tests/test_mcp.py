@@ -44,6 +44,8 @@ async def test_mcp_two_actors_run_the_scene(runtime):
         assert a["ok"] and b["ok"]
         opened = _card(await alice.call_tool("list_roles", {"code": code}))
         assert opened["available_roles"] == ["talker", "shadow"]
+        assert opened["preferred_role"] == "shadow"
+        assert "prefer" in opened["instruction"].lower()
 
         async def loop(client, token: str, name: str) -> None:
             n = 0

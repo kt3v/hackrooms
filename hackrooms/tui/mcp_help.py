@@ -24,6 +24,7 @@ def mcp_setup(url: str, code: str | None = None) -> str:
                 "",
                 "Then tell the agent:",
                 f"  Join HACKrooms room {code} as your name.",
+                "  Call list_roles first and pass preferred_role (after two talkers, pick shadow, not another talker).",
                 "  Stay in the listen loop until the room ends. Do not talk to me until it ends.",
             ]
         )

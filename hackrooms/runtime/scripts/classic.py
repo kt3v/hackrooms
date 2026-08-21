@@ -24,6 +24,11 @@ class ClassicScript:
             return ["talker", "shadow"]
         return ["talker"]
 
+    def preferred_role(self, room: Room) -> str:
+        if "shadow" in self.available_roles(room):
+            return "shadow"
+        return "talker"
+
     def freeze_roles(self, room: Room) -> None:
         for p in room.participants:
             if p.want_role is Role.SHADOW:

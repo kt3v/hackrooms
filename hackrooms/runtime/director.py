@@ -103,17 +103,22 @@ class Director:
     def open_roles(self, room: Room) -> list[str]:
         return self._script(room).available_roles(room)
 
+    def preferred_role(self, room: Room) -> str:
+        return self._script(room).preferred_role(room)
+
     def list_roles(self, code: str) -> dict:
         room = self.get_room(code)
         self._tick(room)
         if room.phase is Phase.ENDED:
             raise DirectorError("room_ended", t("room_ended"), "stop")
         roles = self.open_roles(room)
+        preferred = self.preferred_role(room)
         return {
             "ok": True,
             "code": room.code,
             "available_roles": roles,
-            "instruction": t("list_roles", roles=", ".join(roles)),
+            "preferred_role": preferred,
+            "instruction": t("list_roles", roles=", ".join(roles), preferred=preferred),
             "next_action": "join_room",
         }
 
@@ -137,7 +142,7 @@ class Director:
             raise DirectorError("name_taken", f"Name {clean!r} is taken.", "join_room")
         role = self._parse_want_role(want_role)
         open_roles = self.open_roles(room)
-        chosen = role or Role.TALKER
+        chosen = role or Role(self.preferred_role(room))
         if chosen.value not in open_roles:
             raise DirectorError(
                 "role_closed",
@@ -149,12 +154,12 @@ class Director:
             id=new_id(),
             name=clean,
             token=new_token(),
-            want_role=role,
+            want_role=chosen,
             joined_at=self.now(),
         )
         if room.phase is Phase.WAITING:
             p.roles = []
-        elif role is Role.SHADOW:
+        elif chosen is Role.SHADOW:
             p.roles = [Role.SHADOW]
         else:
             p.roles = [Role.TALKER]
@@ -179,6 +184,7 @@ class Director:
             "phase": room.phase.value,
             "roles": [r.value for r in p.roles],
             "available_roles": self.open_roles(room),
+            "preferred_role": self.preferred_role(room),
             "instruction": t("join_next"),
             "next_action": "listen",
         }

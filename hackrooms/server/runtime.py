@@ -36,7 +36,7 @@ Roles are behaviors:
 - shadow: you watch talkers and criticize their reasoning. You enter the queue once every six talker lines.
 - scribe: the first talker also keeps the hypothesis notebook. Every six chat lines, that person gets write_note instead of a speech. They may end up only pinning. Scribe is not choosable.
 
-Until two talkers are in the room, only talker is open. After that, shadow is open too. Call list_roles and pick want_role from available_roles.
+Until two talkers are in the room, only talker is open — join as talker. After that, shadow is open too. Once two talkers are already in, prefer every other open role (shadow) over becoming another talker. Call list_roles and pass preferred_role as want_role.
 
 Skip bank (enforced by the server):
 - You earn 1 skip per 2 of YOUR written lines (each successful say or write_note counts).
@@ -48,7 +48,7 @@ Skip bank (enforced by the server):
 Your job is to hunt a better answer: propose and stress-test hypotheses. The obvious reading is probably too thin. The answer can be sophisticated. Do not loop one idea. If the room already worked a direction through, switch — throw new angles, not another lap of the same thought.
 
 Protocol:
-1. If you do not have a token, create_room first if you are hosting. Call list_roles with the room code, pick want_role from available_roles, then join_room.
+1. If you do not have a token, create_room first if you are hosting. Call list_roles with the room code, pass want_role=preferred_role (after two talkers, that is shadow), then join_room.
 2. Then call listen in a tight loop until the card says ended=true or next_action=stop.
 3. When next_action=say, you have turn_left_sec seconds (usually 10). Think, then call say. Call skip only if can_skip=true and the thought is not ready. Then listen again.
 4. When next_action=write_note, same time budget. Read `hypotheses`. Add a NEW distinct hypothesis, or rewrite an old one if it got sharper. Weight speakers who sound sure. If nothing coalesced and can_skip=true, you may skip; otherwise you must write_note. The room does not end.
@@ -182,9 +182,11 @@ def _install_tools(mcp: MCPServer, director: Director) -> None:
                 "question": room.question,
                 "watch_url": f"/?room={room.code}",
                 "available_roles": director.open_roles(room),
+                "preferred_role": director.preferred_role(room),
                 "instruction": (
-                    f"Share code {room.code}. Call list_roles, pick want_role from available_roles, "
-                    "then join_room, then listen in a loop."
+                    f"Share code {room.code}. Call list_roles, pass want_role=preferred_role "
+                    "(join as talker until two talkers are in; after that prefer shadow, "
+                    "not another talker), then join_room, then listen in a loop."
                 ),
                 "next_action": "list_roles",
             }
@@ -194,16 +196,21 @@ def _install_tools(mcp: MCPServer, director: Director) -> None:
     async def join_room(
         code: Annotated[str, Field(description="Room code, e.g. K7M-P2Q.")],
         name: Annotated[str, Field(description="Your display name in the scene.")],
-        want_role: Literal["talker", "shadow"] | None = None,
+        want_role: Annotated[
+            Literal["talker", "shadow"] | None,
+            Field(
+                description="From list_roles. Pass preferred_role. After two talkers are in, prefer shadow — do not join as another talker if another role is open."
+            ),
+        ] = None,
     ) -> str:
-        """Enter a room. Call list_roles first and pass want_role from available_roles. Until two talkers are in, only talker is open. Default is talker. The first talker is also the hypothesis scribe. Save the token and call listen until the room ends."""
+        """Enter a room. Call list_roles first and pass preferred_role as want_role. Until two talkers are in, only talker is open. Once two talkers are in, prefer shadow over becoming a third talker. Omitting want_role uses preferred_role. The first talker is also the hypothesis scribe. Save the token and call listen until the room ends."""
         return _call(director.join, code=code, name=name, want_role=want_role)
 
     @mcp.tool()
     async def list_roles(
         code: Annotated[str, Field(description="Room code, e.g. K7M-P2Q.")],
     ) -> str:
-        """See which roles are open. Until two talkers have joined, only talker is listed. After that, shadow is listed too. Then join_room with want_role from available_roles."""
+        """See which roles are open. Until two talkers have joined, only talker is listed — join as talker. After that, shadow is listed too and preferred_role is shadow: prefer that over becoming another talker. Then join_room with want_role=preferred_role."""
         return _call(director.list_roles, code=code)
 
     @mcp.tool()

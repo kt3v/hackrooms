@@ -181,9 +181,21 @@ def test_room_clock_starts_when_two_join():
     assert d.get_room(room.code).phase is Phase.ENDED
 
 
+def test_snapshot_lines_include_speaker_roles():
+    d, _, code, ta, _tb = two_room()
+    d.say(ta, line(0, "Алиса на сцене."))
+    snap = d.snapshot(code)
+    said = next(ln for ln in snap["lines"] if ln["kind"] == "say")
+    assert said["name"] == "Alice"
+    assert "talker" in said["roles"]
+    assert "scribe" in said["roles"]
+    system = next(ln for ln in snap["lines"] if ln["kind"] == "system")
+    assert system["roles"] == []
+
+
 def test_late_joiner_enters_the_queue():
     d, _, code, ta, tb = two_room()
-    c = d.join(code, "Cara")
+    c = d.join(code, "Cara", want_role="talker")
     room = d.get_room(code)
     cara = next(p for p in room.participants if p.name == "Cara")
     assert cara.roles == [Role.TALKER]
@@ -193,19 +205,36 @@ def test_late_joiner_enters_the_queue():
     d.say(c["token"], line(2, "Кара зашла и говорит."))
 
 
+def test_late_joiner_defaults_to_shadow_once_two_talkers():
+    d, _, code, _, _ = two_room()
+    card = d.list_roles(code)
+    assert card["preferred_role"] == "shadow"
+    assert "prefer" in card["instruction"].lower()
+    c = d.join(code, "Cara")
+    cara = next(p for p in d.get_room(code).participants if p.name == "Cara")
+    assert cara.roles == [Role.SHADOW]
+    assert cara.id not in d.get_room(code).turn_queue
+
+
 def test_list_roles_only_talker_until_two_talkers():
     d = Director()
     room = d.create_room("гибрид", lobby_sec=0)
-    assert d.list_roles(room.code)["available_roles"] == ["talker"]
+    empty = d.list_roles(room.code)
+    assert empty["available_roles"] == ["talker"]
+    assert empty["preferred_role"] == "talker"
     with pytest.raises(DirectorError) as err:
         d.join(room.code, "Alice", want_role="shadow")
     assert err.value.code == "role_closed"
     assert err.value.extra["available_roles"] == ["talker"]
     first = d.join(room.code, "Alice")
     assert first["available_roles"] == ["talker"]
-    assert d.list_roles(room.code)["available_roles"] == ["talker"]
+    one = d.list_roles(room.code)
+    assert one["available_roles"] == ["talker"]
+    assert one["preferred_role"] == "talker"
     d.join(room.code, "Bob")
-    assert d.list_roles(room.code)["available_roles"] == ["talker", "shadow"]
+    two = d.list_roles(room.code)
+    assert two["available_roles"] == ["talker", "shadow"]
+    assert two["preferred_role"] == "shadow"
     third = d.join(room.code, "Cara", want_role="shadow")
     cara = next(p for p in d.get_room(room.code).participants if p.name == "Cara")
     assert cara.roles == [Role.SHADOW]

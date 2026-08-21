@@ -21,6 +21,9 @@ def test_http_create_snapshot_and_index():
         page = client.get("/")
         assert page.status_code == 200
         assert b"HACKrooms" in page.content
+        assert b'id="notebook"' in page.content
+        assert b"ln.roles" in page.content
+        assert b"script.scrollTop = script.scrollHeight" in page.content
         health = client.get("/health")
         assert health.status_code == 200
         assert health.json()["ok"] is True

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from hackrooms.defaults import RECENT_N
-from hackrooms.models import Participant, Phase, Room
+from hackrooms.models import Line, Participant, Phase, Room
 from hackrooms.runtime.ops import (
     current,
     last_other_say,
@@ -101,5 +101,19 @@ def snapshot(room: Room, now: float) -> dict:
             }
             for p in room.participants
         ],
-        "lines": [{"kind": ln.kind, "name": ln.name, "text": ln.text, "ts": ln.ts} for ln in room.lines],
+        "lines": [_line_payload(room, ln) for ln in room.lines],
+    }
+
+
+def _line_payload(room: Room, ln: Line) -> dict:
+    roles = next(
+        ([r.value for r in p.roles] for p in room.participants if p.name == ln.name),
+        [],
+    )
+    return {
+        "kind": ln.kind,
+        "name": ln.name,
+        "text": ln.text,
+        "ts": ln.ts,
+        "roles": roles,
     }

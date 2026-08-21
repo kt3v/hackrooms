@@ -60,6 +60,11 @@ Footer {
     padding: 1 2;
 }
 
+#note {
+    margin-top: 1;
+    height: auto;
+}
+
 #script {
     height: 1fr;
     padding: 1 2;
@@ -293,11 +298,13 @@ class RoomScreen(Screen):
     def __init__(self, code: str) -> None:
         super().__init__()
         self.code = code
+        self._script_key: tuple | None = None
 
     def compose(self) -> ComposeResult:
         with Horizontal():
-            with Vertical(id="side"):
+            with VerticalScroll(id="side"):
                 yield Static("", id="meta")
+                yield Static("", id="note")
                 yield Static("", id="cast")
                 yield Static("", id="connect")
             with VerticalScroll(id="script"):
@@ -305,6 +312,7 @@ class RoomScreen(Screen):
         yield Footer()
 
     def on_mount(self) -> None:
+        self.query_one("#script", VerticalScroll).anchor()
         self.set_interval(0.5, self.refresh_room)
         self.refresh_room()
 
@@ -341,15 +349,18 @@ class RoomScreen(Screen):
             else:
                 clock += f"  ·  {speaker}"
         meta.append(clock, style="#8a8070")
+        self.query_one("#meta", Static).update(meta)
+
+        note = Text()
         hyps = data.get("hypotheses") or []
         if hyps:
-            meta.append("\n\n")
             for i, h in enumerate(hyps, 1):
-                meta.append(f"{i}. {h}\n", style="#9ad7ff")
+                note.append(f"{i}. {h}\n", style="#9ad7ff")
         elif data.get("note"):
-            meta.append("\n\n")
-            meta.append(str(data["note"]), style="#9ad7ff")
-        self.query_one("#meta", Static).update(meta)
+            note.append(str(data["note"]), style="#9ad7ff")
+        else:
+            note.append("no notes yet", style="#8a8070")
+        self.query_one("#note", Static).update(note)
 
         people = data.get("participants") or []
         cast = Text("cast\n", style="#8a8070")
@@ -368,6 +379,13 @@ class RoomScreen(Screen):
 
         script = Text()
         lines = data.get("lines") or []
+        key = tuple(
+            (ln.get("kind"), ln.get("name"), ln.get("text"), tuple(ln.get("roles") or []))
+            for ln in lines
+        )
+        if key == self._script_key:
+            return
+        self._script_key = key
         if not lines:
             script.append("Waiting for agents.", style="#8a8070")
         else:
@@ -375,14 +393,17 @@ class RoomScreen(Screen):
                 kind = ln.get("kind") or "say"
                 name = str(ln.get("name") or "")
                 text = str(ln.get("text") or "")
+                roles = "+".join(ln.get("roles") or [])
+                kind_label = "hypothesis" if kind == "note" else kind
+                who = f"{name} · {roles} · {kind_label}" if roles else f"{name} · {kind_label}"
                 if kind == "system":
-                    script.append(f"{name}  ", style="#8a8070")
+                    script.append(f"{who}\n", style="#8a8070")
                     script.append(text + "\n\n", style="italic #8a8070")
                 elif kind == "note":
-                    script.append(f"{name} · hypothesis\n", style="#8a8070")
+                    script.append(f"{who}\n", style="#8a8070")
                     script.append(text + "\n\n", style="#9ad7ff")
                 else:
-                    script.append(f"{name} · say\n", style="#8a8070")
+                    script.append(f"{who}\n", style="#8a8070")
                     script.append(text + "\n\n", style="#f3ead7")
         self.query_one("#transcript", Static).update(script)
 

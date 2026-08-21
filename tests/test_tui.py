@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import pytest
+from textual.containers import VerticalScroll
 
 from hackrooms.runtime import Director
 from hackrooms.tui.app import HackroomsApp, HomeScreen, RoomScreen
@@ -36,3 +37,33 @@ async def test_create_room_opens_room_screen():
         assert isinstance(app.screen, RoomScreen)
         snap = app.director.snapshot(app.screen.code)
         assert "dog" in snap["question"]
+
+
+def _plain(widget) -> str:
+    renderable = getattr(widget, "renderable", None) or widget.content
+    return getattr(renderable, "plain", str(renderable))
+
+
+@pytest.mark.asyncio
+async def test_room_feed_shows_roles_and_scrollable_note():
+    d = Director()
+    room = d.create_room("hybrid?", lobby_sec=0)
+    alice = d.join(room.code, "Alice")
+    d.join(room.code, "Bob")
+    d.say(alice["token"], "The hybrid should burrow.")
+    app = HackroomsApp(d, mcp_url="http://127.0.0.1:8788/mcp")
+    async with app.run_test() as pilot:
+        await pilot.pause()
+        app.push_screen(RoomScreen(room.code))
+        await pilot.pause()
+        screen = app.screen
+        assert isinstance(screen, RoomScreen)
+        assert isinstance(screen.query_one("#side"), VerticalScroll)
+        assert isinstance(screen.query_one("#script"), VerticalScroll)
+        assert screen.query_one("#script").is_anchored
+        transcript = _plain(screen.query_one("#transcript"))
+        assert "Alice" in transcript
+        assert "talker" in transcript
+        assert "The hybrid should burrow." in transcript
+        note = _plain(screen.query_one("#note"))
+        assert "no notes yet" in note
