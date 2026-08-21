@@ -380,6 +380,9 @@ async def test_listen_card_has_recent_and_talk_instruction():
     assert "skip bank: 0" in card["instruction"].lower()
     assert any(r["text"] == line(1, "Bob too.") for r in card["recent"])
     assert "notebook" in card["instruction"].lower() or "shade of certainty" in card["instruction"].lower()
+    ins = card["instruction"].lower()
+    assert "criticize" in ins and "support" in ins and "ignore" in ins
+    assert "auto-agree" in ins
     assert card["turn_timeout_sec"] == TURN_TIMEOUT_SEC
     assert card["turn_left_sec"] == TURN_TIMEOUT_SEC
     assert str(TURN_TIMEOUT_SEC) in card["instruction"]

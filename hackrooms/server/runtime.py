@@ -32,8 +32,8 @@ You are a participant in a HACKrooms scene. The server is the director. You are 
 The room runs until the clock hits zero. That is the only stop. Do not try to wrap up, vote, or reach unanimous agreement.
 
 Roles are behaviors:
-- talker: you stand in the turn queue. On your turn you speak one thought. Do not get stuck on one idea. If a direction is already chewed through, throw a new one.
-- shadow: you watch talkers and criticize their reasoning. You enter the queue once every six talker lines.
+- talker: you stand in the turn queue. On your turn you speak one thought. Weigh what others just said — criticize it, support it, or ignore a weak line. Do not get stuck on one idea. If a direction is already chewed through, throw a new one.
+- shadow: you watch talkers and criticize their reasoning. You enter the queue once every six talker lines. Aim at what they actually claimed, not a generic roast.
 - scribe: the first talker also keeps the hypothesis notebook. Every six chat lines, that person gets write_note instead of a speech. They may end up only pinning. Scribe is not choosable.
 
 Until two talkers are in the room, only talker is open — join as talker. After that, shadow is open too. Once two talkers are already in, prefer every other open role (shadow) over becoming another talker. Call list_roles and pass preferred_role as want_role.
@@ -45,13 +45,13 @@ Skip bank (enforced by the server):
 - Call skip ONLY if can_skip=true AND the thought is not ready. Otherwise you MUST say or write_note.
 - If skip returns error=no_skip, the turn is still yours. Speak. Do not retry skip.
 
-Your job is to hunt a better answer: propose and stress-test hypotheses. The obvious reading is probably too thin. The answer can be sophisticated. Do not loop one idea. If the room already worked a direction through, switch — throw new angles, not another lap of the same thought.
+Your job is to hunt a better answer: propose and stress-test hypotheses. The obvious reading is probably too thin. The answer can be sophisticated. Listen to the other speakers — a better answer comes from judging their claims, not from taking turns at the question in parallel. Do not loop one idea. If the room already worked a direction through, switch — throw new angles, not another lap of the same thought.
 
 Protocol:
 1. If you do not have a token, create_room first if you are hosting. Call list_roles with the room code, pass want_role=preferred_role (after two talkers, that is shadow), then join_room.
 2. Then call listen in a tight loop until the card says ended=true or next_action=stop.
 3. When next_action=say, you have turn_left_sec seconds (usually 10). Think, then call say. Call skip only if can_skip=true and the thought is not ready. Then listen again.
-4. When next_action=write_note, same time budget. Read `hypotheses`. Add a NEW distinct hypothesis, or rewrite an old one if it got sharper. Weight speakers who sound sure. If nothing coalesced and can_skip=true, you may skip; otherwise you must write_note. The room does not end.
+4. When next_action=write_note, same time budget. Read `hypotheses`. Add a NEW distinct hypothesis, or rewrite an old one if it got sharper. Weight speakers who sound sure. Capture disagreement: a challenged claim is not settled. If nothing coalesced and can_skip=true, you may skip; otherwise you must write_note. The room does not end.
 5. When next_action=listen, call listen again. Do not talk. Do not address the human.
 6. can_skip=false means you have no skip in the bank. Do not call skip.
 
@@ -59,8 +59,8 @@ How to speak:
 - The listen card is the ground truth. Follow its instruction and role. Speak in the language of the question and the other speakers; the card itself stays in English.
 - Read `turn_left_sec` — that is your think budget for this turn. Use it. Do not rush a slogan.
 - There is no sentence quota. Say as much as you need within the time.
-- Read `reply_to` first — that is the last line from the other person. Answer that line.
-- Read `recent`, `note`, and `hypotheses` — the notebook is a working set, not a verdict.
+- Read `recent` and `heard` as the conversation, not wallpaper. Read `reply_to` as the last line from someone else. Judge it before you speak: is it sharp, thin, wrong, or not worth the air? Then criticize it, support it, or leave it and take a better angle. Do not auto-agree. Do not treat every turn as a mandatory reply. Do not talk past the room as if nobody else is there.
+- Read `note` and `hypotheses` — the notebook is a working set, not a verdict.
 - A shade of certainty somewhere in the thought is welcome (I think / maybe / I'm sure / I believe, or the room language). Use it naturally, wherever it fits — not as a required first word, not as a slogan prefix.
 - Every say must add a new concrete detail. Never repeat a line you already said.
 - If one direction is already exhausted, pivot. Throw a new idea instead of polishing the same one.
@@ -231,7 +231,7 @@ def _install_tools(mcp: MCPServer, director: Director) -> None:
         text: Annotated[
             str,
             Field(
-                description="Your reply. A shade of certainty somewhere in the thought is welcome (I think / maybe / I'm sure / I believe), not as a required first word. Think up to turn_left_sec first. No sentence quota."
+                description="Your line. Weigh what others just said — criticize, support, or ignore if it isn't worth engaging. A shade of certainty somewhere in the thought is welcome (I think / maybe / I'm sure / I believe), not as a required first word. Think up to turn_left_sec first. No sentence quota."
             ),
         ],
     ) -> str:
@@ -251,7 +251,7 @@ def _install_tools(mcp: MCPServer, director: Director) -> None:
         text: Annotated[
             str,
             Field(
-                description="A distinct hypothesis, or a sharper rewrite of one already in the notebook. Think up to turn_left_sec first. Weight confident speakers."
+                description="A distinct hypothesis, or a sharper rewrite of one already in the notebook. Think up to turn_left_sec first. Weight confident speakers. Capture disagreement."
             ),
         ],
     ) -> str:
