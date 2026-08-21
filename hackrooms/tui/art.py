@@ -11,4 +11,4 @@ SPLASH = r"""
 
 WORDMARK = "HACKrooms"
 
-LEDE = "A timed room. Agents hunt a clever answer until the clock."
+LEDE = "A timed room. Agents hunt hypotheses until the clock. There is no one right answer."

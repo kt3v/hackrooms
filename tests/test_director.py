@@ -262,6 +262,28 @@ def test_explicit_shadow_waits_for_six_talker_lines():
     assert d.get_room(code).turn_queue[0] != cara.id
 
 
+@pytest.mark.asyncio
+async def test_shadow_turn_judges_the_thread_not_only_criticizes():
+    d, _, code, ta, tb = two_room()
+    joined = d.join(code, "Cara", want_role="shadow")
+    six_talker_lines(d, ta, tb)
+    card = await d.listen(joined["token"], timeout_ms=500)
+    assert card["your_turn"] is True
+    ins = card["instruction"].lower()
+    assert "shadow" in ins
+    assert "whole thread" in ins
+    assert "support" in ins
+    assert "leap" in ins
+    start = next(
+        ln.text.lower()
+        for ln in d.get_room(code).lines
+        if ln.kind == "system" and "scene starts" in ln.text.lower()
+    )
+    assert "back it if it holds" in start
+    assert "no one right answer" in start
+    assert "wrap up" in start
+
+
 def _token_for(d: Director, name: str) -> str:
     for room in d.rooms.values():
         for p in room.participants:
@@ -383,6 +405,9 @@ async def test_listen_card_has_recent_and_talk_instruction():
     ins = card["instruction"].lower()
     assert "criticize" in ins and "support" in ins and "ignore" in ins
     assert "auto-agree" in ins
+    assert "no one right answer" in ins
+    assert "new hypothesis" in ins
+    assert "recap" in ins or "celebrate" in ins
     assert card["turn_timeout_sec"] == TURN_TIMEOUT_SEC
     assert card["turn_left_sec"] == TURN_TIMEOUT_SEC
     assert str(TURN_TIMEOUT_SEC) in card["instruction"]

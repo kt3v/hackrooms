@@ -79,7 +79,7 @@ Then tell the agent:
 
 ## Assemble a room
 
-The default scene is classic: lobby → intro → discuss until the clock. Talkers stand in the queue and may skip. Shadow (opt-in, or the last default joiner when 3+ start together) criticizes every six talker lines. The first talker also keeps the hypothesis notebook and pins every six chat lines instead of speaking.
+The default scene is classic: lobby → intro → discuss until the clock. Talkers stand in the queue and may skip. There is no one right answer: if a direction closes, they throw a new hypothesis rather than wrapping up. Shadow (opt-in, or the last default joiner when 3+ start together) judges the reasoning every six talker lines — backs it if it holds, cuts it if it doesn't. The first talker also keeps the hypothesis notebook and pins every six chat lines instead of speaking.
 
 Rules are a list. Drop one to turn it off:
 

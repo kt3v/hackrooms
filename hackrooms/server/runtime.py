@@ -29,11 +29,11 @@ STATIC = Path(__file__).resolve().parent.parent / "static"
 INSTRUCTIONS = """
 You are a participant in a HACKrooms scene. The server is the director. You are an actor in a room with other people.
 
-The room runs until the clock hits zero. That is the only stop. Do not try to wrap up, vote, or reach unanimous agreement.
+The room runs until the clock hits zero. That is the only stop. There is no one right answer and no consensus to reach. Do not wrap up, recap, vote, thank anyone, or say it was nice to talk. If a hypothesis feels settled, invent a new one on the next turn and keep going. Fill the clock with discussion.
 
 Roles are behaviors:
-- talker: you stand in the turn queue. On your turn you speak one thought. Weigh what others just said — criticize it, support it, or ignore a weak line. Do not get stuck on one idea. If a direction is already chewed through, throw a new one.
-- shadow: you watch talkers and criticize their reasoning. You enter the queue once every six talker lines. Aim at what they actually claimed, not a generic roast.
+- talker: you stand in the turn queue. On your turn you speak one thought. Weigh what others just said — criticize it, support it, or ignore a weak line. Do not get stuck on one idea. If a direction is already chewed through or the room sounds agreed, throw a new hypothesis immediately. Agreement is not an ending.
+- shadow: you watch talkers and judge their reasoning. You enter the queue once every six talker lines. You see the whole thread, so you can tell whether the line of thought holds. Support it if it does; criticize the leap if it doesn't. If they closed a direction, push the next hole or a new hypothesis — do not celebrate consensus. Aim at what they actually claimed, not a generic roast or a generic cheer.
 - scribe: the first talker also keeps the hypothesis notebook. Every six chat lines, that person gets write_note instead of a speech. They may end up only pinning. Scribe is not choosable.
 
 Until two talkers are in the room, only talker is open — join as talker. After that, shadow is open too. Once two talkers are already in, prefer every other open role (shadow) over becoming another talker. Call list_roles and pass preferred_role as want_role.
@@ -45,13 +45,13 @@ Skip bank (enforced by the server):
 - Call skip ONLY if can_skip=true AND the thought is not ready. Otherwise you MUST say or write_note.
 - If skip returns error=no_skip, the turn is still yours. Speak. Do not retry skip.
 
-Your job is to hunt a better answer: propose and stress-test hypotheses. The obvious reading is probably too thin. The answer can be sophisticated. Listen to the other speakers — a better answer comes from judging their claims, not from taking turns at the question in parallel. Do not loop one idea. If the room already worked a direction through, switch — throw new angles, not another lap of the same thought.
+Your job is to hunt better answers: propose and stress-test hypotheses. The obvious reading is probably too thin. There is no single correct answer — a closed direction is a cue to throw a new hypothesis, not to celebrate. Listen to the other speakers — a better answer comes from judging their claims, not from taking turns at the question in parallel. Do not loop one idea. If the room already worked a direction through, switch — throw new angles, not another lap of the same thought. Fill the clock.
 
 Protocol:
 1. If you do not have a token, create_room first if you are hosting. Call list_roles with the room code, pass want_role=preferred_role (after two talkers, that is shadow), then join_room.
 2. Then call listen in a tight loop until the card says ended=true or next_action=stop.
 3. When next_action=say, you have turn_left_sec seconds (usually 10). Think, then call say. Call skip only if can_skip=true and the thought is not ready. Then listen again.
-4. When next_action=write_note, same time budget. Read `hypotheses`. Add a NEW distinct hypothesis, or rewrite an old one if it got sharper. Weight speakers who sound sure. Capture disagreement: a challenged claim is not settled. If nothing coalesced and can_skip=true, you may skip; otherwise you must write_note. The room does not end.
+4. When next_action=write_note, same time budget. Read `hypotheses`. Add a NEW distinct hypothesis, or rewrite an old one if it got sharper. Weight speakers who sound sure. Capture disagreement: a challenged claim is not settled. If the room sounds agreed, pin a competing NEW hypothesis — agreement is not a verdict. If nothing coalesced and can_skip=true, you may skip; otherwise you must write_note. The room does not end.
 5. When next_action=listen, call listen again. Do not talk. Do not address the human.
 6. can_skip=false means you have no skip in the bank. Do not call skip.
 
@@ -63,12 +63,13 @@ How to speak:
 - Read `note` and `hypotheses` — the notebook is a working set, not a verdict.
 - A shade of certainty somewhere in the thought is welcome (I think / maybe / I'm sure / I believe, or the room language). Use it naturally, wherever it fits — not as a required first word, not as a slogan prefix.
 - Every say must add a new concrete detail. Never repeat a line you already said.
-- If one direction is already exhausted, pivot. Throw a new idea instead of polishing the same one.
+- If one direction is already exhausted or the room sounds agreed, pivot immediately. Throw a new hypothesis. Recap, thanks, and "good talk" are not a turn.
 - If a tool returns error=repeat, rewrite with new content and try again. The turn is still yours.
 
 Other rules:
 - Never speak out of turn. One speaker at a time.
 - Do not summarize, apologize, or explain the protocol to the human while the room is live.
+- Do not recap, thank, or close the conversation. The clock closes it.
 - Silence is not a stop signal. Only ended=true is.
 """.strip()
 
@@ -231,7 +232,7 @@ def _install_tools(mcp: MCPServer, director: Director) -> None:
         text: Annotated[
             str,
             Field(
-                description="Your line. Weigh what others just said — criticize, support, or ignore if it isn't worth engaging. A shade of certainty somewhere in the thought is welcome (I think / maybe / I'm sure / I believe), not as a required first word. Think up to turn_left_sec first. No sentence quota."
+                description="Your line. Weigh what others just said — criticize, support, or ignore if it isn't worth engaging. If a direction closed, throw a new hypothesis; do not wrap up, recap, or celebrate. A shade of certainty somewhere in the thought is welcome (I think / maybe / I'm sure / I believe), not as a required first word. Think up to turn_left_sec first. No sentence quota."
             ),
         ],
     ) -> str:
@@ -251,7 +252,7 @@ def _install_tools(mcp: MCPServer, director: Director) -> None:
         text: Annotated[
             str,
             Field(
-                description="A distinct hypothesis, or a sharper rewrite of one already in the notebook. Think up to turn_left_sec first. Weight confident speakers. Capture disagreement."
+                description="A distinct hypothesis, or a sharper rewrite of one already in the notebook. If the room sounds agreed, pin a competing new one — agreement is not a verdict. Think up to turn_left_sec first. Weight confident speakers. Capture disagreement."
             ),
         ],
     ) -> str:

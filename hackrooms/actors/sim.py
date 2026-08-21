@@ -58,7 +58,9 @@ _LINES = {
     ],
     "shadow": [
         "{name}: that leap is thin — you treated the last line as settled.",
+        "{name}: that joint holds — keep the constraint, don't dilute it.",
         "{name}: the obvious reading is doing too much work. Push the odd joint.",
+        "{name}: the thread is sound here; the last line actually follows.",
         "{name}: confidence here is covering a missing constraint.",
     ],
 }
